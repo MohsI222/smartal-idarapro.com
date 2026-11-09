@@ -5200,6 +5200,13 @@ app.get("/api/inventory/products", authMiddleware, async (req, res) => {
     // Log stock of first few products for debugging
     if (rows.length > 0) {
       console.log("[api/inventory/products GET] Sample stocks:", rows.slice(0, 3).map((p: any) => ({ id: p.id, name: p.name, stock: p.stock_pieces })));
+      // Check if the specific oil product (c778d106-da42-4cdb-9a80-88e070bcee85) is in results
+      const oilProduct = rows.find((p: any) => p.id === 'c778d106-da42-4cdb-9a80-88e070bcee85');
+      if (oilProduct) {
+        console.log("[api/inventory/products GET] زيت كريسطال found:", { id: oilProduct.id, name: oilProduct.name, stock: oilProduct.stock_pieces });
+      } else {
+        console.log("[api/inventory/products GET] زيت كريسطال NOT found in results");
+      }
     }
     res.json({ products: rows });
   } catch (error) {
