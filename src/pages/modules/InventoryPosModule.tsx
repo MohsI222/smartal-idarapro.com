@@ -617,24 +617,16 @@ export function InventoryPosModule() {
     enabled: !!user?.id && !!token,
     onUpdate: (data) => {
       console.log('[SSE] Inventory product updated:', data);
-      // If event contains productIds, only refresh those products
-      if (data.productIds && Array.isArray(data.productIds)) {
-        console.log('[SSE] Updating specific products:', data.productIds);
-        // For now, do a full refresh to ensure consistency
-        // TODO: Implement targeted product updates
-        void debouncedRefresh();
-      } else {
-        console.log('[SSE] Full inventory refresh (no productIds)');
-        void debouncedRefresh();
-      }
+      // Immediate refresh without debounce for real-time sync
+      void refreshInventoryTables();
     },
     onInsert: () => {
       console.log('[SSE] Inventory product inserted, refreshing...');
-      void debouncedRefresh();
+      void refreshInventoryTables();
     },
     onDelete: () => {
       console.log('[SSE] Inventory product deleted, refreshing...');
-      void debouncedRefresh();
+      void refreshInventoryTables();
     }
   });
 
