@@ -5192,10 +5192,15 @@ app.get("/api/inventory/products", authMiddleware, async (req, res) => {
     // Deduplicate products by keeping only the latest version of each product (by id)
     // This prevents duplicate entries in the UI
     const rows = await db.prepare(`
-      SELECT DISTINCT ON (id) * FROM inventory_products 
-      WHERE user_id = ? 
+      SELECT DISTINCT ON (id) * FROM inventory_products
+      WHERE user_id = ?
       ORDER BY id, created_at DESC
     `).all(userId);
+    console.log("[api/inventory/products GET] Returning", rows.length, "products for user:", userId);
+    // Log stock of first few products for debugging
+    if (rows.length > 0) {
+      console.log("[api/inventory/products GET] Sample stocks:", rows.slice(0, 3).map((p: any) => ({ id: p.id, name: p.name, stock: p.stock_pieces })));
+    }
     res.json({ products: rows });
   } catch (error) {
     console.error("[api/inventory/products GET] Error:", error);
