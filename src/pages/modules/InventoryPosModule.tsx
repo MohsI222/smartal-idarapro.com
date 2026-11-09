@@ -535,6 +535,17 @@ export function InventoryPosModule() {
     });
   }, [token, user?.id]);
 
+  // Debounced refresh to prevent rapid successive calls
+  const refreshDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  const debouncedRefresh = useCallback(() => {
+    if (refreshDebounceRef.current) {
+      clearTimeout(refreshDebounceRef.current);
+    }
+    refreshDebounceRef.current = setTimeout(() => {
+      void refreshInventoryTables();
+    }, 200); // 200ms debounce
+  }, [refreshInventoryTables]);
+
   const load = useCallback(async () => {
     if (!token) {
       setLoading(false);
@@ -548,17 +559,17 @@ export function InventoryPosModule() {
     }
     setLoading(true);
     try {
-      const productsPromise = isAdmin 
+      const productsPromise = isAdmin
         ? api<Product[]>("/super-admin/inventory-products", { token })
         : api<ProductsResponse>("/inventory/products", { token });
 
-      const [productsData, inv, br, supInv, prodRequests, prodLogistics, supHr, tlStaff] = await Promise.allSettled([
+      const [productsData, inv, br, prodRequests, prodLogistics, supHr, tlStaff] = await Promise.allSettled([
         productsPromise,
         api<InvoicesResponse>("/inventory/invoices", { token }),
         api<{
           branding: { activityType?: string; companyName?: string; logoDataUrl?: string };
         }>("/user/branding", { token }),
-        api<ProductsResponse>("/inventory/products", { token }),
+        // Removed duplicate products fetch to improve performance
         fetchProductionRequestsBackend(token),
         fetchLogisticsQueueBackend(token),
         api<HrStaffRow[]>("/hr/employees", { token }),
@@ -571,7 +582,6 @@ export function InventoryPosModule() {
           : [];
         setProducts(products as Product[]);
         setInvoices(inv.status === "fulfilled" ? inv.value?.invoices || [] : []);
-        if (supInv.status === "fulfilled") setInventoryItems(Array.isArray(supInv.value?.products) ? supInv.value.products : []);
         if (prodRequests.status === "fulfilled") setProductionRequests(prodRequests.value || []);
         if (prodLogistics.status === "fulfilled") setLogisticsQueue(prodLogistics.value || []);
         if (supHr.status === "fulfilled") setHrStaff(supHr.value || []);
@@ -606,16 +616,25 @@ export function InventoryPosModule() {
     table: 'inventory_products',
     enabled: !!user?.id && !!token,
     onUpdate: (data) => {
-      console.log('[SSE] Inventory product updated, refreshing...', data);
-      void refreshInventoryTables();
+      console.log('[SSE] Inventory product updated:', data);
+      // If event contains productIds, only refresh those products
+      if (data.productIds && Array.isArray(data.productIds)) {
+        console.log('[SSE] Updating specific products:', data.productIds);
+        // For now, do a full refresh to ensure consistency
+        // TODO: Implement targeted product updates
+        void debouncedRefresh();
+      } else {
+        console.log('[SSE] Full inventory refresh (no productIds)');
+        void debouncedRefresh();
+      }
     },
     onInsert: () => {
       console.log('[SSE] Inventory product inserted, refreshing...');
-      void refreshInventoryTables();
+      void debouncedRefresh();
     },
     onDelete: () => {
       console.log('[SSE] Inventory product deleted, refreshing...');
-      void refreshInventoryTables();
+      void debouncedRefresh();
     }
   });
 
@@ -1529,14 +1548,11 @@ export function InventoryPosModule() {
     if (invTab === "reports") {
       loadShiftReport();
     }
-  }, [invTab]);
+  }, [invTab, loadShiftReport]);
 
   // Auto-load shift report after any operation to ensure UI is updated
-  useEffect(() => {
-    if (selectedShiftReport) {
-      loadShiftReport();
-    }
-  }, [selectedShiftReport?.total_operations, selectedShiftReport?.sales_count, selectedShiftReport?.stock_add_count, selectedShiftReport?.stock_edit_count, selectedShiftReport?.import_count, selectedShiftReport?.export_count, selectedShiftReport?.delete_count]);
+  // NOTE: Removed automatic polling - SSE handles realtime updates now
+  // This was causing excessive API calls and slow performance
 
   const handleDeleteProduct = async (productId: string) => {
     if (!window.confirm(t("inv.confirmDelete"))) return;

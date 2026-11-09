@@ -5821,9 +5821,8 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
 
     // Emit SSE event for realtime sync (sale updates inventory)
     // Include all product IDs that were updated
-    const productIds = linesOut.map(l => l.product_id);
-    console.log("[sale-batch] Emitting SSE event for inventory update:", { userId, productIds });
-    emitDatabaseChange("UPDATE", "inventory_products", { userId, productIds });
+    console.log("[sale-batch] Emitting SSE event for inventory update:", { userId, productIds: out.productIds });
+    emitDatabaseChange("UPDATE", "inventory_products", { userId, productIds: out.productIds });
 
     res.json({ id: out.invId, total: out.grandTotal, credit: out.credit });
   } catch (err) {
