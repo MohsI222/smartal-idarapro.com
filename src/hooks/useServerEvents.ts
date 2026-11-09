@@ -37,6 +37,12 @@ export function useServerEvents({
         const data = JSON.parse(event.data);
         console.log('[SSE] Received event:', data);
 
+        // Skip connection events (type: 'connected') that don't have a table
+        if (data.type === 'connected' || !data.table) {
+          console.log('[SSE] Skipping connection/event without table');
+          return;
+        }
+
         // Filter by table if specified
         if (table && data.table !== table) {
           console.log(`[SSE] Skipping event - table mismatch: data.table=${data.table}, expected=${table}`);

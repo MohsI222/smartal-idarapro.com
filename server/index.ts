@@ -5787,7 +5787,10 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
           lineTotal = Math.round(Number(row.line_total) * 100) / 100;
         }
         const lineProfit = lineTotal - qty * costUnit;
+        console.log("[sale-batch] Before stock update:", { productId: product.id, productName: product.name, currentStock: product.stock_pieces, qtyToDeduct: qty });
         await pq(`UPDATE inventory_products SET stock_pieces = stock_pieces - ? WHERE id = ?`).run(qty, product.id);
+        const updatedProduct = await pq("SELECT stock_pieces FROM inventory_products WHERE id = ?").get(product.id);
+        console.log("[sale-batch] After stock update:", { productId: product.id, newStock: updatedProduct?.stock_pieces });
         linesOut.push({
           product_id: product.id,
           name: product.name,
