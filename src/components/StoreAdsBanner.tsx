@@ -16,7 +16,7 @@ const DEFAULT_BANNERS: AdBanner[] = [
     id: "1",
     title: "تخفيضات خاصة",
     description: "وفر حتى 50% على اشتراكاتك السنوية",
-    imageUrl: "/images/banners/discount.jpg",
+    imageUrl: "", // No image for now
     linkUrl: "/pricing",
     backgroundColor: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
     textColor: "#ffffff",
@@ -26,7 +26,7 @@ const DEFAULT_BANNERS: AdBanner[] = [
     id: "2",
     title: "ميزات جديدة",
     description: "اكتشف أحدث أدوات إدارة المخزون",
-    imageUrl: "/images/banners/features.jpg",
+    imageUrl: "", // No image for now
     linkUrl: "/features",
     backgroundColor: "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
     textColor: "#ffffff",
