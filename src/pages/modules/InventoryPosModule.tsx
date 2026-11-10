@@ -529,10 +529,9 @@ export function InventoryPosModule() {
       api<ProductsResponse>("/inventory/products", { token }),
       api<InvoicesResponse>("/inventory/invoices", { token }),
     ]);
-    startTransition(() => {
-      setProducts(Array.isArray(productsData?.products) ? productsData.products as Product[] : []);
-      setInvoices(invoicesData.invoices);
-    });
+    // Immediate state update for real-time sync
+    setProducts(Array.isArray(productsData?.products) ? productsData.products as Product[] : []);
+    setInvoices(invoicesData.invoices);
   }, [token, user?.id]);
 
   // Debounced refresh to prevent rapid successive calls
