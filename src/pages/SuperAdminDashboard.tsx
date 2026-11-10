@@ -7,6 +7,7 @@ import {
   Calculator,
   CreditCard,
   Database,
+  DollarSign,
   GraduationCap,
   LayoutDashboard,
   MapPin,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   Scale,
   ShieldCheck,
+  Store,
   TrendingUp,
   Users,
   type LucideIcon,
@@ -146,6 +148,45 @@ type SupportInboxRow = {
   user_name: string;
 };
 
+type AnalyticsData = {
+  totalUsers: number;
+  activeStores: number;
+  totalSales: number;
+  pendingCommissions: number;
+  salesByStore: {
+    store_name: string;
+    email: string;
+    sales_count: number;
+    total_revenue: number;
+  }[];
+  recentTransactions: {
+    id: string;
+    transaction_type: string;
+    amount: number;
+    commission_amount: number;
+    status: string;
+    created_at: string;
+    referral_user_name?: string;
+    referral_user_email?: string;
+    store_name?: string;
+  }[];
+};
+
+type VendorStore = {
+  id: string;
+  user_id: string;
+  store_name: string;
+  store_url: string;
+  referral_code: string;
+  commission_rate: number;
+  is_active: number;
+  created_at: string;
+  owner_name: string;
+  owner_email: string;
+  transaction_count: number;
+  total_earned: number;
+};
+
 export function SuperAdminDashboard() {
   useGlobalDomDigitLatinize(true);
   const { token, user } = useAuth();
@@ -160,16 +201,18 @@ export function SuperAdminDashboard() {
   const [replyUserId, setReplyUserId] = useState("");
   const [replyBody, setReplyBody] = useState("");
   const [mainTab, setMainTab] = useState("payments");
-  const [sidebarActive, setSidebarActive] = useState<"dash" | "users" | "subs">("dash");
+  const [sidebarActive, setSidebarActive] = useState<"dash" | "users" | "subs" | "analytics">("dash");
   const [selectedUserForGps, setSelectedUserForGps] = useState<AdminUserRow | null>(null);
   const [gpsDialogOpen, setGpsDialogOpen] = useState(false);
+  const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
+  const [vendorStores, setVendorStores] = useState<VendorStore[]>([]);
   const tabsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     try {
-      const [r, s, rw, u, st, sup] = await Promise.all([
+      const [r, s, rw, u, st, sup, analytics, stores] = await Promise.all([
         api<{ pending: PendingRow[] }>("/admin/pending", { token }),
         api<AdminSalesAnalytics>("/admin/sales-analytics", { token }).catch(() => null),
         api<{ rewards: ReferralRewardRow[] }>("/admin/referral-rewards", { token }).catch(() => ({
@@ -180,6 +223,8 @@ export function SuperAdminDashboard() {
         api<{ messages: SupportInboxRow[] }>("/admin/support/inbox", { token }).catch(() => ({
           messages: [],
         })),
+        api<AnalyticsData>("/api/super-admin/analytics", { token }).catch(() => null),
+        api<VendorStore[]>("/api/super-admin/vendor-stores", { token }).catch(() => []),
       ]);
       setPending(r.pending);
       setSales(s);
@@ -187,6 +232,8 @@ export function SuperAdminDashboard() {
       setAdminUsers(u.users ?? []);
       setSubStats(st);
       setSupportInbox(sup.messages ?? []);
+      setAnalyticsData(analytics);
+      setVendorStores(stores);
     } finally {
       setLoading(false);
     }
@@ -302,6 +349,16 @@ export function SuperAdminDashboard() {
             }}
           />
           <NavItem icon={ShieldCheck} label={t("admin.navSecurity")} />
+          <NavItem
+            icon={Store}
+            label="Affiliate & Analytics"
+            active={sidebarActive === "analytics"}
+            onClick={() => {
+              setSidebarActive("analytics");
+              setMainTab("analytics");
+              scrollToTabs();
+            }}
+          />
           <NavItem
             icon={CreditCard}
             label={t("admin.navSubs")}
@@ -505,6 +562,9 @@ export function SuperAdminDashboard() {
             </TabsTrigger>
             <TabsTrigger value="gps" className="data-[state=active]:bg-emerald-500/40">
               {t("tl.gpsTrackingTitle")}
+            </TabsTrigger>
+            <TabsTrigger value="analytics" className="data-[state=active]:bg-purple-500/40">
+              Affiliate & Analytics
             </TabsTrigger>
             <TabsTrigger value="subs" className="data-[state=active]:bg-[#0052CC]/40">
               {t("admin.tabSubscriptions")}
@@ -783,6 +843,172 @@ export function SuperAdminDashboard() {
               )}
             </DialogContent>
           </Dialog>
+
+          <TabsContent value="analytics">
+            <div className="space-y-6">
+              {/* Vibrant Stats Cards */}
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div className="bg-gradient-to-br from-purple-600 to-purple-800 p-6 rounded-2xl shadow-lg">
+                  <div className="flex items-center gap-3 mb-2">
+                    <Users className="text-white/80" size={24} />
+                    <p className="text-white/80 text-sm font-medium">Total Users</p>
+                  </div>
+                  <p dir="ltr" className="text-3xl font-bold text-white">
+                    {analyticsData?.totalUsers ?? 0}
+                  </p>
+                </div>
+                <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 p-6 rounded-2xl shadow-lg">
+                  <div className="flex items-center gap-3 mb-2">
+                    <Store className="text-white/80" size={24} />
+                    <p className="text-white/80 text-sm font-medium">Active Stores</p>
+                  </div>
+                  <p dir="ltr" className="text-3xl font-bold text-white">
+                    {analyticsData?.activeStores ?? 0}
+                  </p>
+                </div>
+                <div className="bg-gradient-to-br from-blue-600 to-blue-800 p-6 rounded-2xl shadow-lg">
+                  <div className="flex items-center gap-3 mb-2">
+                    <DollarSign className="text-white/80" size={24} />
+                    <p className="text-white/80 text-sm font-medium">Total Sales</p>
+                  </div>
+                  <p dir="ltr" className="text-3xl font-bold text-white">
+                    {formatNumber(analyticsData?.totalSales ?? 0, { maximumFractionDigits: 0 })}
+                  </p>
+                </div>
+                <div className="bg-gradient-to-br from-amber-600 to-amber-800 p-6 rounded-2xl shadow-lg">
+                  <div className="flex items-center gap-3 mb-2">
+                    <TrendingUp className="text-white/80" size={24} />
+                    <p className="text-white/80 text-sm font-medium">Pending Commissions</p>
+                  </div>
+                  <p dir="ltr" className="text-3xl font-bold text-white">
+                    {formatNumber(analyticsData?.pendingCommissions ?? 0, { maximumFractionDigits: 0 })}
+                  </p>
+                </div>
+              </div>
+
+              {/* Top Stores by Revenue */}
+              <Card className="bg-[#121214] border border-purple-500/25">
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <Store className="text-purple-400" size={20} />
+                    Top Stores by Revenue
+                  </h3>
+                  {analyticsData?.salesByStore && analyticsData.salesByStore.length > 0 ? (
+                    <div className="space-y-3">
+                      {analyticsData.salesByStore.map((store, idx) => (
+                        <div
+                          key={store.email}
+                          className="flex items-center justify-between p-4 bg-black/40 rounded-xl border border-slate-700/50"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 bg-purple-500/20 rounded-full flex items-center justify-center text-purple-400 font-bold">
+                              {idx + 1}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-white">{store.store_name || store.email}</p>
+                              <p className="text-xs text-slate-500">{store.email}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p dir="ltr" className="font-bold text-emerald-400">
+                              {formatNumber(store.total_revenue, { maximumFractionDigits: 0 })} MAD
+                            </p>
+                            <p className="text-xs text-slate-500">{store.sales_count} sales</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500 text-center py-8">No store data available</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Recent Affiliate Transactions */}
+              <Card className="bg-[#121214] border border-cyan-500/25">
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <DollarSign className="text-cyan-400" size={20} />
+                    Recent Affiliate Transactions
+                  </h3>
+                  {analyticsData?.recentTransactions && analyticsData.recentTransactions.length > 0 ? (
+                    <div className="space-y-3 max-h-[400px] overflow-y-auto">
+                      {analyticsData.recentTransactions.map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between p-4 bg-black/40 rounded-xl border border-slate-700/50"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className={`w-2 h-2 rounded-full ${
+                              tx.status === 'paid' ? 'bg-emerald-500' :
+                              tx.status === 'pending' ? 'bg-amber-500' : 'bg-slate-500'
+                            }`} />
+                            <div>
+                              <p className="font-semibold text-white">{tx.transaction_type}</p>
+                              <p className="text-xs text-slate-500">
+                                {tx.store_name || tx.referral_user_name || 'Platform'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p dir="ltr" className="font-bold text-cyan-400">
+                              {formatNumber(tx.amount, { maximumFractionDigits: 0 })} MAD
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              Comm: {formatNumber(tx.commission_amount, { maximumFractionDigits: 0 })}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500 text-center py-8">No transactions yet</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Vendor Stores Management */}
+              <Card className="bg-[#121214] border border-pink-500/25">
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <Store className="text-pink-400" size={20} />
+                    Vendor Stores
+                  </h3>
+                  {vendorStores.length > 0 ? (
+                    <div className="space-y-3 max-h-[400px] overflow-y-auto">
+                      {vendorStores.map((store) => (
+                        <div
+                          key={store.id}
+                          className="flex items-center justify-between p-4 bg-black/40 rounded-xl border border-slate-700/50"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className={`w-2 h-2 rounded-full ${
+                              store.is_active ? 'bg-emerald-500' : 'bg-slate-500'
+                            }`} />
+                            <div>
+                              <p className="font-semibold text-white">{store.store_name}</p>
+                              <p className="text-xs text-slate-500">{store.owner_email}</p>
+                              <p className="text-xs text-purple-400">Code: {store.referral_code}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p dir="ltr" className="font-bold text-pink-400">
+                              {store.commission_rate}%
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              Earned: {formatNumber(store.total_earned, { maximumFractionDigits: 0 })}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500 text-center py-8">No vendor stores registered</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
 
           <TabsContent value="subs">
             <Card className="border-gray-800 bg-[#121214]">

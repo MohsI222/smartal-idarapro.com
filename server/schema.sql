@@ -577,6 +577,55 @@ CREATE TABLE IF NOT EXISTS cash_expenses (
 CREATE INDEX IF NOT EXISTS idx_cash_expenses_user ON cash_expenses(user_id, expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_cash_expenses_employee ON cash_expenses(employee_id, expense_date DESC);
 
+-- Affiliate & Multi-vendor Monetization Tables
+CREATE TABLE IF NOT EXISTS vendor_stores (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  store_name TEXT NOT NULL,
+  store_url TEXT,
+  referral_code TEXT UNIQUE NOT NULL,
+  commission_rate DOUBLE PRECISION NOT NULL DEFAULT 10.0, -- percentage
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vendor_stores_referral ON vendor_stores(referral_code);
+CREATE INDEX IF NOT EXISTS idx_vendor_stores_user ON vendor_stores(user_id);
+
+CREATE TABLE IF NOT EXISTS affiliate_transactions (
+  id TEXT PRIMARY KEY,
+  store_id TEXT NOT NULL REFERENCES vendor_stores (id) ON DELETE CASCADE,
+  referral_user_id TEXT REFERENCES users (id), -- the user who referred (store owner or platform)
+  customer_user_id TEXT REFERENCES users (id), -- the customer who made the purchase
+  transaction_type TEXT NOT NULL, -- 'sale', 'delivery', 'subscription'
+  amount DOUBLE PRECISION NOT NULL,
+  commission_amount DOUBLE PRECISION NOT NULL,
+  platform_commission DOUBLE PRECISION NOT NULL, -- what the platform earns
+  store_commission DOUBLE PRECISION NOT NULL, -- what the store earns
+  status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'approved', 'paid'
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_affiliate_transactions_store ON affiliate_transactions(store_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_affiliate_transactions_referral ON affiliate_transactions(referral_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_affiliate_transactions_customer ON affiliate_transactions(customer_user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS platform_analytics (
+  id TEXT PRIMARY KEY,
+  metric_name TEXT NOT NULL,
+  metric_value DOUBLE PRECISION NOT NULL,
+  metric_type TEXT NOT NULL, -- 'visitors', 'sales', 'revenue', 'commissions'
+  store_id TEXT REFERENCES vendor_stores (id) ON DELETE SET NULL,
+  period_start TIMESTAMPTZ NOT NULL,
+  period_end TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_platform_analytics_metric ON platform_analytics(metric_name, period_start DESC);
+CREATE INDEX IF NOT EXISTS idx_platform_analytics_store ON platform_analytics(store_id, period_start DESC);
+
 -- Cash Drawer Summary Table
 CREATE TABLE IF NOT EXISTS cash_drawer_summaries (
   id TEXT PRIMARY KEY,

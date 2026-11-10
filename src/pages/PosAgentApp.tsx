@@ -16,7 +16,6 @@ import { compressImageUnder100KB } from "@/lib/imageUtils";
 import { uploadToCloudinary } from "@/lib/cloudinaryClient";
 import { useBackgroundGps } from "@/hooks/useBackgroundGps";
 import { useServerEvents } from "@/hooks/useServerEvents";
-import { StoreAdsBanner } from "@/components/StoreAdsBanner";
 import * as XLSX from 'xlsx';
 
 type Employee = {
@@ -3044,7 +3043,6 @@ export function PosAgentApp() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-900 via-purple-900 to-pink-900" dir={isRtl ? "rtl" : "ltr"}>
-      <StoreAdsBanner position="top" enabled={true} />
       {/* Header */}
       <div className="bg-white/10 backdrop-blur-md border-b border-white/20 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -4773,7 +4771,6 @@ export function PosAgentApp() {
           </div>
         </DialogContent>
       </Dialog>
-      <StoreAdsBanner position="bottom" enabled={true} />
     </div>
   );
 }

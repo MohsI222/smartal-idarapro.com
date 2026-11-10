@@ -1957,6 +1957,147 @@ app.delete("/api/super-admin/shift-reports/:id", authMiddleware, platformSetting
   }
 });
 
+// Super Admin Dashboard Analytics
+app.get("/api/super-admin/analytics", authMiddleware, platformSettingsEditor, async (_req, res) => {
+  try {
+    // Total users
+    const totalUsers = await db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
+
+    // Active stores
+    const activeStores = await db.prepare("SELECT COUNT(*) as count FROM vendor_stores WHERE is_active = 1").get() as { count: number };
+
+    // Total sales (from POS)
+    const totalSales = await db.prepare("SELECT COALESCE(SUM(total_amount), 0) as total FROM pos_agent_sales").get() as { total: number };
+
+    // Total commissions pending
+    const pendingCommissions = await db.prepare("SELECT COALESCE(SUM(platform_commission), 0) as total FROM affiliate_transactions WHERE status = 'pending'").get() as { total: number };
+
+    // Sales by store
+    const salesByStore = await db.prepare(`
+      SELECT u.name as store_name, u.email, COUNT(pas.id) as sales_count, COALESCE(SUM(pas.total_amount), 0) as total_revenue
+      FROM users u
+      LEFT JOIN pos_agent_sales pas ON u.id = pas.user_id
+      WHERE u.role != 'super_admin'
+      GROUP BY u.id, u.name, u.email
+      ORDER BY total_revenue DESC
+      LIMIT 10
+    `).all();
+
+    // Recent transactions
+    const recentTransactions = await db.prepare(`
+      SELECT at.id, at.transaction_type, at.amount, at.commission_amount, at.status, at.created_at,
+             u.name as referral_user_name, u.email as referral_user_email,
+             vs.store_name
+      FROM affiliate_transactions at
+      LEFT JOIN users u ON at.referral_user_id = u.id
+      LEFT JOIN vendor_stores vs ON at.store_id = vs.id
+      ORDER BY at.created_at DESC
+      LIMIT 20
+    `).all();
+
+    res.json({
+      totalUsers: totalUsers.count,
+      activeStores: activeStores.count,
+      totalSales: totalSales.total,
+      pendingCommissions: pendingCommissions.total,
+      salesByStore,
+      recentTransactions
+    });
+  } catch (error) {
+    console.error("[Super Admin] Error fetching analytics:", error);
+    res.status(500).json({ error: "Failed to fetch analytics" });
+  }
+});
+
+// Vendor Store Management
+app.get("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor, async (_req, res) => {
+  try {
+    const stores = await db.prepare(`
+      SELECT vs.*, u.name as owner_name, u.email as owner_email,
+             (SELECT COUNT(*) FROM affiliate_transactions WHERE store_id = vs.id) as transaction_count,
+             (SELECT COALESCE(SUM(store_commission), 0) FROM affiliate_transactions WHERE store_id = vs.id AND status = 'paid') as total_earned
+      FROM vendor_stores vs
+      JOIN users u ON vs.user_id = u.id
+      ORDER BY vs.created_at DESC
+    `).all();
+    res.json(stores);
+  } catch (error) {
+    console.error("[Super Admin] Error fetching vendor stores:", error);
+    res.status(500).json({ error: "Failed to fetch vendor stores" });
+  }
+});
+
+app.post("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const { user_id, store_name, store_url, commission_rate } = req.body;
+    const referral_code = genReferralCode();
+    const id = randomUUID();
+
+    await db.prepare(`
+      INSERT INTO vendor_stores (id, user_id, store_name, store_url, referral_code, commission_rate, is_active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
+    `).run(id, user_id, store_name, store_url, commission_rate);
+
+    res.json({ id, referral_code });
+  } catch (error) {
+    console.error("[Super Admin] Error creating vendor store:", error);
+    res.status(500).json({ error: "Failed to create vendor store" });
+  }
+});
+
+// Affiliate Transactions Management
+app.get("/api/super-admin/affiliate-transactions", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const { status, store_id } = req.query;
+    let query = `
+      SELECT at.*, u.name as referral_user_name, u.email as referral_user_email,
+             cu.name as customer_name, cu.email as customer_email,
+             vs.store_name
+      FROM affiliate_transactions at
+      LEFT JOIN users u ON at.referral_user_id = u.id
+      LEFT JOIN users cu ON at.customer_user_id = cu.id
+      LEFT JOIN vendor_stores vs ON at.store_id = vs.id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (status) {
+      query += " AND at.status = ?";
+      params.push(status);
+    }
+    if (store_id) {
+      query += " AND at.store_id = ?";
+      params.push(store_id);
+    }
+
+    query += " ORDER BY at.created_at DESC LIMIT 100";
+
+    const transactions = await db.prepare(query).all(...params);
+    res.json(transactions);
+  } catch (error) {
+    console.error("[Super Admin] Error fetching affiliate transactions:", error);
+    res.status(500).json({ error: "Failed to fetch affiliate transactions" });
+  }
+});
+
+app.put("/api/super-admin/affiliate-transactions/:id/status", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    await db.prepare(`
+      UPDATE affiliate_transactions
+      SET status = ?, updated_at = NOW()
+      WHERE id = ?
+    `).run(status, id);
+
+    res.json({ message: "Transaction status updated successfully" });
+  } catch (error) {
+    console.error("[Super Admin] Error updating transaction status:", error);
+    res.status(500).json({ error: "Failed to update transaction status" });
+  }
+});
+
 // Regular user shift reports endpoints
 app.get("/api/shift-reports", authMiddleware, async (req, res) => {
   try {
@@ -3033,7 +3174,10 @@ app.get("/api/admin/sales-analytics", authMiddleware, superAdminOnly, async (_re
 
 app.get("/api/hr/employees", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
-  const rows = await db.prepare("SELECT id, user_id, employee_id, name, role, department, phone, email, salary, hire_date FROM hr_employees WHERE user_id = ?").all(userId);
+  const rows = await db.prepare(
+    "SELECT id, user_id, employee_id, name, work_number, national_id, role, salary, work_days, contract_type, contract_end, start_date, birth_date, marital_status, uniform_color, city, address, rib, bank_name, created_at FROM hr_employees WHERE user_id = ?"
+  ).all(userId);
+  console.log("[HR] Employees for user:", userId, "Count:", rows.length);
   res.json({ employees: rows });
 });
 
