@@ -142,6 +142,7 @@ export function InventoryDashboardSection({
   onDeleteSelectedProducts,
 }: InventoryDashboardSectionProps) {
   const safeProducts = products || [];
+  console.log("[InventoryDashboardSection] Rendered with", safeProducts.length, "products");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Smart search filter: matches name, barcode, first 2 chars, or last chars
