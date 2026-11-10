@@ -38,7 +38,19 @@ export default defineConfig(({ mode }) => {
         host: 'localhost'
       },
       proxy: {
-        "/api": { target: apiProxyTarget, changeOrigin: true },
+        "/api": { 
+          target: apiProxyTarget, 
+          changeOrigin: true,
+          ws: true, // Enable WebSocket proxy (also helps SSE)
+          configure: (proxy, _options) => {
+            proxy.on('proxyReq', (proxyReq, _req, _res) => {
+              // Ensure SSE requests don't get buffered
+              if (_req.headers.accept?.includes('text/event-stream')) {
+                proxyReq.setHeader('Connection', 'keep-alive');
+              }
+            });
+          },
+        },
         "/uploads": { target: apiProxyTarget, changeOrigin: true },
       },
     },
@@ -46,7 +58,18 @@ export default defineConfig(({ mode }) => {
       port: 4173,
       strictPort: false,
       proxy: {
-        "/api": { target: apiProxyTarget, changeOrigin: true },
+        "/api": { 
+          target: apiProxyTarget, 
+          changeOrigin: true,
+          ws: true,
+          configure: (proxy, _options) => {
+            proxy.on('proxyReq', (proxyReq, _req, _res) => {
+              if (_req.headers.accept?.includes('text/event-stream')) {
+                proxyReq.setHeader('Connection', 'keep-alive');
+              }
+            });
+          },
+        },
         "/uploads": { target: apiProxyTarget, changeOrigin: true },
       },
     },
