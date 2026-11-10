@@ -530,7 +530,9 @@ export function InventoryPosModule() {
       api<InvoicesResponse>("/inventory/invoices", { token }),
     ]);
     // Immediate state update for real-time sync
-    setProducts(Array.isArray(productsData?.products) ? productsData.products as Product[] : []);
+    const newProducts = Array.isArray(productsData?.products) ? productsData.products as Product[] : [];
+    console.log("[refreshInventoryTables] Setting products state:", newProducts.length, "products");
+    setProducts(newProducts);
     setInvoices(invoicesData.invoices);
   }, [token, user?.id]);
 
@@ -1777,6 +1779,7 @@ export function InventoryPosModule() {
 
   const filteredQuickProducts = useMemo(() => {
     const safeProducts = Array.isArray(products) ? products : [];
+    console.log("[filteredQuickProducts] Computed with", safeProducts.length, "products");
     const q = quickSearch.trim().toLowerCase();
     if (!q) return safeProducts;
     const filtered = safeProducts.filter(
