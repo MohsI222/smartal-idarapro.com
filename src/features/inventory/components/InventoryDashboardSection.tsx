@@ -544,7 +544,7 @@ export function InventoryDashboardSection({
                 const isSelected = selectedProductIds.has(product.id);
                 return (
                   <tr
-                    key={product.id}
+                    key={`${product.id}-${product.updated_at || '0'}`}
                     data-inventory-idx={index}
                     onClick={() => onInventoryRowClick(index)}
                     className={`border-b border-slate-800/80 transition-colors cursor-pointer ${

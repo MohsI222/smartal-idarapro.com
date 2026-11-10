@@ -97,6 +97,7 @@ type Product = {
   video_file_name?: string | null;
   video_mime?: string | null;
   user_id?: string;
+  updated_at?: string | null;
 };
 
 type Invoice = {
@@ -532,6 +533,11 @@ export function InventoryPosModule() {
     // Immediate state update for real-time sync
     const newProducts = Array.isArray(productsData?.products) ? productsData.products as Product[] : [];
     console.log("[refreshInventoryTables] Setting products state:", newProducts.length, "products");
+    // Log زيت كريسطال stock for debugging
+    const crystalOil = newProducts.find(p => p.name.includes('زيت كريسطال'));
+    if (crystalOil) {
+      console.log("[refreshInventoryTables] زيت كريسطال stock from API:", crystalOil.stock_pieces);
+    }
     setProducts(newProducts);
     setInvoices(invoicesData.invoices);
   }, [token, user?.id]);

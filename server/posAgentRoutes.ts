@@ -469,9 +469,11 @@ router.post("/sales", async (req, res) => {
       // Update inventory stock
       await db.prepare(
         `UPDATE inventory_products
-         SET stock_pieces = stock_pieces - ?
+         SET stock_pieces = stock_pieces - ?, updated_at = NOW()
          WHERE id = ? AND user_id = ?`
       ).run(line.quantity, line.product_id, (tokenData as any).user_id);
+
+      console.log("[POS Agent] Stock updated for product:", line.product_id, "new stock:", line.quantity, "deducted");
 
       // Emit SSE event for realtime sync to inventory dashboard
       console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productId: line.product_id, quantity: line.quantity });
@@ -924,12 +926,16 @@ router.post("/standalone-sales", async (req, res) => {
       // Update inventory stock
       const updateResult = await db.prepare(
         `UPDATE inventory_products
-         SET stock_pieces = stock_pieces - ?
+         SET stock_pieces = stock_pieces - ?, updated_at = NOW()
          WHERE id = ? AND user_id = ?`
       ).run(line.quantity, line.product_id, (tokenData as any).user_id);
-      
-      console.log("[POS Agent] Stock update result:", { productId: line.product_id, quantity: line.quantity, changes: updateResult.changes });
-      
+
+      console.log("[POS Agent] Stock updated for product:", line.product_id, "new stock deducted:", line.quantity);
+
+      // Emit SSE event for realtime sync to inventory dashboard
+      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productId: line.product_id, quantity: line.quantity });
+      emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
+
       // Sync to Supabase for real-time updates
       await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
     }

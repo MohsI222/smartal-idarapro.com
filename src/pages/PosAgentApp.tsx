@@ -15,6 +15,7 @@ import { useBarcodeScanner } from "@/lib/useBarcodeScanner";
 import { compressImageUnder100KB } from "@/lib/imageUtils";
 import { uploadToCloudinary } from "@/lib/cloudinaryClient";
 import { useBackgroundGps } from "@/hooks/useBackgroundGps";
+import { useServerEvents } from "@/hooks/useServerEvents";
 import * as XLSX from 'xlsx';
 
 type Employee = {
@@ -381,6 +382,27 @@ export function PosAgentApp() {
       loadAttendance();
     }
   }, [currentView]);
+
+  // SSE for realtime inventory sync from Inventory Dashboard
+  // Note: useServerEvents uses AuthContext token, not sessionToken
+  // This may not work in POS Agent since it uses sessionToken
+  // Keeping polling as fallback
+  // useServerEvents({
+  //   table: 'inventory_products',
+  //   enabled: !!sessionToken,
+  //   onUpdate: () => {
+  //     console.log('[PosAgentApp] SSE: Inventory updated, reloading products...');
+  //     void loadProducts();
+  //   },
+  //   onInsert: () => {
+  //     console.log('[PosAgentApp] SSE: Product inserted, reloading products...');
+  //     void loadProducts();
+  //   },
+  //   onDelete: () => {
+  //     console.log('[PosAgentApp] SSE: Product deleted, reloading products...');
+  //     void loadProducts();
+  //   }
+  // });
 
   // Polling for inventory sync - using Neon as source of truth instead of Supabase Realtime
   // Increased to 5 seconds to reduce overhead

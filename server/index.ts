@@ -151,41 +151,115 @@ async function migratePosAgentCheckFields() {
     `).get();
 
     if (!checkNumberResult) {
-      console.log("[Migration] Adding check payment fields to pos_agent_sales table...");
+      console.log("[Migration] Adding check_number column to pos_agent_sales...");
       await db.prepare(`
         ALTER TABLE pos_agent_sales
         ADD COLUMN check_number TEXT
       `).run();
+      console.log("[Migration] check_number column added successfully");
+    }
+
+    // Check if check_holder_name column exists
+    const checkHolderNameResult = await db.prepare(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_name = 'pos_agent_sales'
+      AND column_name = 'check_holder_name'
+    `).get();
+
+    if (!checkHolderNameResult) {
+      console.log("[Migration] Adding check_holder_name column to pos_agent_sales...");
       await db.prepare(`
         ALTER TABLE pos_agent_sales
         ADD COLUMN check_holder_name TEXT
       `).run();
+      console.log("[Migration] check_holder_name column added successfully");
+    }
+
+    // Check if check_holder_cin column exists
+    const checkHolderCinResult = await db.prepare(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_name = 'pos_agent_sales'
+      AND column_name = 'check_holder_cin'
+    `).get();
+
+    if (!checkHolderCinResult) {
+      console.log("[Migration] Adding check_holder_cin column to pos_agent_sales...");
       await db.prepare(`
         ALTER TABLE pos_agent_sales
         ADD COLUMN check_holder_cin TEXT
       `).run();
-      console.log("[Migration] Check payment fields added successfully");
-    } else {
-      console.log("[Migration] Check payment fields already exist");
+      console.log("[Migration] check_holder_cin column added successfully");
     }
 
-    // Add TPE transaction ID field
-    try {
+    // Check if tpe_transaction_id column exists
+    const tpeTransactionIdResult = await db.prepare(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_name = 'pos_agent_sales'
+      AND column_name = 'tpe_transaction_id'
+    `).get();
+
+    if (!tpeTransactionIdResult) {
+      console.log("[Migration] Adding tpe_transaction_id column to pos_agent_sales...");
       await db.prepare(`
         ALTER TABLE pos_agent_sales
-        ADD COLUMN IF NOT EXISTS tpe_transaction_id TEXT
+        ADD COLUMN tpe_transaction_id TEXT
       `).run();
-      console.log("[Migration] TPE transaction ID field added successfully");
-    } catch (error: any) {
-      if (error.message.includes('already exists')) {
-        console.log("[Migration] TPE transaction ID field already exists");
-      } else {
-        console.error("[Migration] Error migrating TPE field:", error.message);
-      }
+      console.log("[Migration] tpe_transaction_id column added successfully");
     }
   } catch (error: any) {
-    console.error("[Migration] Error migrating pos agent check fields:", error.message);
-    // Don't throw - allow app to start even if migration fails
+    console.error("[Migration] Error migrating pos_agent fields:", error.message);
+  }
+}
+
+async function migrateInventoryUpdatedAt() {
+  try {
+    // Update null updated_at values to NOW()
+    const result = await db.prepare(`
+      UPDATE inventory_products
+      SET updated_at = NOW()
+      WHERE updated_at IS NULL
+    `).run();
+    if (result.changes > 0) {
+      console.log(`[Migration] Updated ${result.changes} products with null updated_at`);
+    }
+
+    // Create function to update updated_at
+    try {
+      await db.prepare(`
+        CREATE OR REPLACE FUNCTION update_inventory_updated_at()
+        RETURNS TRIGGER AS $$
+        BEGIN
+          NEW.updated_at = NOW();
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+      `).run();
+      console.log("[Migration] Created update_inventory_updated_at function");
+    } catch (error: any) {
+      console.error("[Migration] Error creating function:", error.message);
+    }
+
+    // Create trigger to auto-update updated_at on any UPDATE
+    try {
+      await db.prepare(`
+        DROP TRIGGER IF EXISTS update_inventory_products_updated_at ON inventory_products
+      `).run();
+    } catch (error: any) {
+      // Ignore if trigger doesn't exist
+    }
+
+    await db.prepare(`
+      CREATE TRIGGER update_inventory_products_updated_at
+      BEFORE UPDATE ON inventory_products
+      FOR EACH ROW
+      EXECUTE FUNCTION update_inventory_updated_at()
+    `).run();
+    console.log("[Migration] Created trigger to auto-update updated_at on stock change");
+  } catch (error: any) {
+    console.error("[Migration] Error creating updated_at trigger:", error.message);
   }
 }
 
@@ -5194,7 +5268,7 @@ app.get("/api/inventory/products", authMiddleware, async (req, res) => {
     const rows = await db.prepare(`
       SELECT DISTINCT ON (id) * FROM inventory_products
       WHERE user_id = ?
-      ORDER BY id, created_at DESC
+      ORDER BY id, updated_at DESC
     `).all(userId);
     console.log("[api/inventory/products GET] Returning", rows.length, "products for user:", userId);
     // Log stock of first few products for debugging
@@ -5473,7 +5547,7 @@ app.patch("/api/inventory/products/:id/stock", authMiddleware, async (req, res) 
   }
   try {
     const r = await db.prepare(
-      "UPDATE inventory_products SET stock_pieces = stock_pieces + ? WHERE id = ? AND user_id = ?"
+      "UPDATE inventory_products SET stock_pieces = stock_pieces + ?, updated_at = NOW() WHERE id = ? AND user_id = ?"
     ).run(b.stock_change, id, userId);
     if (r.changes === 0) {
       res.status(404).json({ error: "المنتج غير موجود" });
@@ -5640,7 +5714,7 @@ app.post("/api/inventory/stock-add", authMiddleware, async (req, res) => {
   try {
     const r = await db
       .prepare(
-        `UPDATE inventory_products SET stock_pieces = stock_pieces + ? WHERE id = ? AND user_id = ?`
+        `UPDATE inventory_products SET stock_pieces = stock_pieces + ?, updated_at = NOW() WHERE id = ? AND user_id = ?`
       )
       .run(add, b.product_id, userId);
     if (r.changes === 0) {
@@ -5696,7 +5770,7 @@ app.post("/api/inventory/sale", authMiddleware, async (req, res) => {
   const lineProfit = qty * (product.unit_price - costUnit);
   const paid = Math.max(0, Number(b.paid) || 0);
   const credit = Math.max(0, lineTotal - paid);
-  await db.prepare(`UPDATE inventory_products SET stock_pieces = stock_pieces - ? WHERE id = ?`).run(qty, product.id);
+  await db.prepare(`UPDATE inventory_products SET stock_pieces = stock_pieces - ?, updated_at = NOW() WHERE id = ?`).run(qty, product.id);
   const invId = randomUUID();
   const lines = JSON.stringify([
     {
@@ -5795,9 +5869,9 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
         }
         const lineProfit = lineTotal - qty * costUnit;
         console.log("[sale-batch] Before stock update:", { productId: product.id, productName: product.name, currentStock: product.stock_pieces, qtyToDeduct: qty });
-        await pq(`UPDATE inventory_products SET stock_pieces = stock_pieces - ? WHERE id = ?`).run(qty, product.id);
-        const updatedProduct = await pq("SELECT stock_pieces FROM inventory_products WHERE id = ?").get(product.id);
-        console.log("[sale-batch] After stock update:", { productId: product.id, newStock: updatedProduct?.stock_pieces });
+        await pq(`UPDATE inventory_products SET stock_pieces = stock_pieces - ?, updated_at = NOW() WHERE id = ?`).run(qty, product.id);
+        const updatedProduct = await pq("SELECT stock_pieces, updated_at FROM inventory_products WHERE id = ?").get(product.id);
+        console.log("[sale-batch] After stock update:", { productId: product.id, newStock: updatedProduct?.stock_pieces, updatedAt: updatedProduct?.updated_at });
         linesOut.push({
           product_id: product.id,
           name: product.name,
@@ -5896,7 +5970,7 @@ app.put("/api/inventory/invoices/:id/void", authMiddleware, async (req, res) => 
       if (line.product_id && line.qty_pieces) {
         console.log("[Void Invoice] Restoring stock for product:", line.product_id, "qty:", line.qty_pieces);
         await db
-          .prepare("UPDATE inventory_products SET stock_pieces = stock_pieces + ? WHERE id = ? AND user_id = ?")
+          .prepare("UPDATE inventory_products SET stock_pieces = stock_pieces + ?, updated_at = NOW() WHERE id = ? AND user_id = ?")
           .run(line.qty_pieces, line.product_id, userId);
       }
     }
@@ -6995,19 +7069,41 @@ app.get("/api/events", async (req, res) => {
     return;
   }
 
-  // Verify token and get userId
+  // Verify token and get userId - support both JWT and POS Agent tokens
   let userId: string;
   try {
+    // First try JWT token (for regular users)
     const decoded = verifyToken(token);
-    if (!decoded) {
+    if (decoded) {
+      userId = decoded.sub;
+    } else {
+      // If JWT fails, try POS Agent token (for field agents)
+      const posTokenData = await db.prepare(
+        `SELECT user_id FROM pos_agent_tokens WHERE token = ? AND is_active = 1`
+      ).get(token);
+      if (!posTokenData) {
+        res.status(401).json({ error: "Invalid token" });
+        return;
+      }
+      userId = posTokenData.user_id;
+    }
+  } catch (error) {
+    // If JWT verification fails, try POS Agent token
+    try {
+      const posTokenData = await db.prepare(
+        `SELECT user_id FROM pos_agent_tokens WHERE token = ? AND is_active = 1`
+      ).get(token);
+      if (!posTokenData) {
+        console.error("[SSE] Invalid token:", error);
+        res.status(401).json({ error: "Invalid token" });
+        return;
+      }
+      userId = posTokenData.user_id;
+    } catch (dbError) {
+      console.error("[SSE] Invalid token:", error);
       res.status(401).json({ error: "Invalid token" });
       return;
     }
-    userId = decoded.sub;
-  } catch (error) {
-    console.error("[SSE] Invalid token:", error);
-    res.status(401).json({ error: "Invalid token" });
-    return;
   }
 
   // Set SSE headers
@@ -7036,10 +7132,12 @@ app.get("/api/events", async (req, res) => {
   const onChange = (data: any) => {
     // Only send if the change is for this user's tenant
     console.log(`[SSE] onChange called for user ${userId}, data:`, data);
+    console.log(`[SSE] Checking userId match: data.userId=${data.userId}, userId=${userId}`);
     if (data.userId === userId || !data.userId) {
       console.log(`[SSE] Sending event to user ${userId}:`, data);
       try {
         res.write(`data: ${JSON.stringify(data)}\n\n`);
+        console.log(`[SSE] Event sent successfully to user ${userId}`);
       } catch (error) {
         console.error(`[SSE] Failed to write to response for user ${userId}:`, error);
       }
@@ -7068,6 +7166,7 @@ const PORT = Number(process.env.PORT ?? 4000);
     await migrateDeliveryHubStockFields();
     await migrateDeliveryHubStoreFields();
     await migratePosAgentCheckFields();
+    await migrateInventoryUpdatedAt();
     await migrateAutoRealEstateDateFields();
     await migrateGpsAndRelatedTables();
     await initializeSupabaseStorage(); // Initialize Supabase Storage bucket
