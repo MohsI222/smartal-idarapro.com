@@ -483,9 +483,9 @@ router.post("/sales", async (req, res) => {
       await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
     }
 
-    // Get the created sale
+    // Get the created sale - optimized columns only
     const sale = await db.prepare(
-      `SELECT * FROM pos_agent_sales WHERE id = ?`
+      `SELECT id, user_id, employee_id, customer_name, total_amount, paid_amount, credit_amount, payment_method, check_number, check_holder_name, check_holder_cin, tpe_transaction_id, sale_date FROM pos_agent_sales WHERE id = ?`
     ).get(saleId);
 
     res.json({
@@ -940,9 +940,9 @@ router.post("/standalone-sales", async (req, res) => {
       await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
     }
 
-    // Get the created sale
+    // Get the created sale - optimized columns only
     const sale = await db.prepare(
-      `SELECT * FROM pos_agent_sales WHERE id = ?`
+      `SELECT id, user_id, employee_id, customer_name, total_amount, paid_amount, credit_amount, payment_method, check_number, check_holder_name, check_holder_cin, tpe_transaction_id, sale_date FROM pos_agent_sales WHERE id = ?`
     ).get(saleId);
 
     res.json({

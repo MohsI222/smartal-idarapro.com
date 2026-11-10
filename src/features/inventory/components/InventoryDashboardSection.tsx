@@ -20,6 +20,7 @@ import {
 } from "./InventoryProductionSection";
 import { InventoryAiAssistant } from "./InventoryAiAssistant";
 import { InventoryControlPanel } from "./InventoryControlPanel";
+import { StoreAdsBanner } from "@/components/StoreAdsBanner";
 
 type TranslateFn = (key: string) => string;
 
@@ -173,6 +174,7 @@ export function InventoryDashboardSection({
 
   return (
     <div className="space-y-6">
+      <StoreAdsBanner position="top" enabled={true} />
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-500/25 bg-[#0a1628]/90 px-4 py-4">
         <div className="min-w-0">
           <p className="text-sm font-black text-white">{t("inv.stockAiSectionTitle")}</p>
@@ -808,6 +810,7 @@ export function InventoryDashboardSection({
           </Button>
         </CardContent>
       </Card>
+      <StoreAdsBanner position="bottom" enabled={true} />
     </div>
   );
 }

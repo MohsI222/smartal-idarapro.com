@@ -1654,9 +1654,9 @@ app.get("/api/me", authMiddleware, async (req, res) => {
 // These endpoints allow Super Admin to manage all data across all users
 app.get("/api/super-admin/inventory-products", authMiddleware, platformSettingsEditor, async (_req, res) => {
   try {
-    // Get all inventory products (bypass RLS)
+    // Get all inventory products (bypass RLS) - optimized columns
     const products = await db
-      .prepare(`SELECT * FROM inventory_products ORDER BY name ASC`)
+      .prepare(`SELECT id, user_id, name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url, category, updated_at FROM inventory_products ORDER BY name ASC`)
       .all();
     res.json(products);
   } catch (error) {
@@ -1831,9 +1831,9 @@ app.delete("/api/super-admin/hr-employees/:id", authMiddleware, platformSettings
 
 app.get("/api/super-admin/hr-absence-records", authMiddleware, platformSettingsEditor, async (_req, res) => {
   try {
-    // Get all HR absence records (bypass RLS)
+    // Get all HR absence records (bypass RLS) - optimized columns
     const records = await db
-      .prepare(`SELECT * FROM hr_absence_records ORDER BY created_at DESC`)
+      .prepare(`SELECT id, user_id, employee_id, employee_name, start_date, end_date, reason, status, created_at FROM hr_absence_records ORDER BY created_at DESC`)
       .all();
     res.json(records);
   } catch (error) {
@@ -1880,9 +1880,9 @@ app.delete("/api/super-admin/hr-absence-records/:id", authMiddleware, platformSe
 
 app.get("/api/super-admin/shift-reports", authMiddleware, platformSettingsEditor, async (_req, res) => {
   try {
-    // Get all shift reports (bypass RLS)
+    // Get all shift reports (bypass RLS) - optimized columns
     const reports = await db
-      .prepare(`SELECT * FROM shift_reports ORDER BY shift_date DESC`)
+      .prepare(`SELECT id, user_id, employee_id, employee_name, shift_date, start_time, end_time, cash_sales, card_sales, total_sales, created_at FROM shift_reports ORDER BY shift_date DESC`)
       .all();
     res.json(reports);
   } catch (error) {
@@ -3033,7 +3033,7 @@ app.get("/api/admin/sales-analytics", authMiddleware, superAdminOnly, async (_re
 
 app.get("/api/hr/employees", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
-  const rows = await db.prepare("SELECT * FROM hr_employees WHERE user_id = ?").all(userId);
+  const rows = await db.prepare("SELECT id, user_id, employee_id, name, role, department, phone, email, salary, hire_date FROM hr_employees WHERE user_id = ?").all(userId);
   res.json({ employees: rows });
 });
 
