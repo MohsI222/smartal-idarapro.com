@@ -613,6 +613,7 @@ export function InventoryPosModule() {
   }, [token, user?.id]);
 
   // Realtime sync for inventory products using SSE (replaces polling and Supabase Realtime)
+  console.log('[InventoryPosModule] Setting up SSE, enabled:', !!user?.id && !!token, 'user:', user?.id, 'token:', !!token);
   useServerEvents({
     table: 'inventory_products',
     enabled: !!user?.id && !!token,
