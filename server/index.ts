@@ -7038,13 +7038,18 @@ app.get("/api/events", async (req, res) => {
     console.log(`[SSE] onChange called for user ${userId}, data:`, data);
     if (data.userId === userId || !data.userId) {
       console.log(`[SSE] Sending event to user ${userId}:`, data);
-      res.write(`data: ${JSON.stringify(data)}\n\n`);
+      try {
+        res.write(`data: ${JSON.stringify(data)}\n\n`);
+      } catch (error) {
+        console.error(`[SSE] Failed to write to response for user ${userId}:`, error);
+      }
     } else {
       console.log(`[SSE] Skipping event - userId mismatch: data.userId=${data.userId}, expected=${userId}`);
     }
   };
 
   eventEmitter.on("db_change", onChange);
+  console.log(`[SSE] Registered listener for user ${userId}, total listeners:`, eventEmitter.listenerCount("db_change"));
 
   // Cleanup on client disconnect
   req.on("close", () => {
