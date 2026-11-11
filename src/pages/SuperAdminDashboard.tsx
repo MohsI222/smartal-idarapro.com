@@ -206,13 +206,17 @@ export function SuperAdminDashboard() {
   const [gpsDialogOpen, setGpsDialogOpen] = useState(false);
   const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
   const [vendorStores, setVendorStores] = useState<VendorStore[]>([]);
+  const [adsEnabled, setAdsEnabled] = useState(false);
+  const [adsenseCode, setAdsenseCode] = useState("");
+  const [editingCommissionStore, setEditingCommissionStore] = useState<VendorStore | null>(null);
+  const [newCommissionRate, setNewCommissionRate] = useState("");
   const tabsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     try {
-      const [r, s, rw, u, st, sup, analytics, stores] = await Promise.all([
+      const [r, s, rw, u, st, sup, analytics, stores, adsSettings] = await Promise.all([
         api<{ pending: PendingRow[] }>("/admin/pending", { token }),
         api<AdminSalesAnalytics>("/admin/sales-analytics", { token }).catch(() => null),
         api<{ rewards: ReferralRewardRow[] }>("/admin/referral-rewards", { token }).catch(() => ({
@@ -225,6 +229,7 @@ export function SuperAdminDashboard() {
         })),
         api<AnalyticsData>("/api/super-admin/analytics", { token }).catch(() => null),
         api<VendorStore[]>("/api/super-admin/vendor-stores", { token }).catch(() => []),
+        api<{ ads_enabled: boolean; adsense_code: string }>("/api/super-admin/ads-settings", { token }).catch(() => ({ ads_enabled: false, adsense_code: '' })),
       ]);
       setPending(r.pending);
       setSales(s);
@@ -234,6 +239,8 @@ export function SuperAdminDashboard() {
       setSupportInbox(sup.messages ?? []);
       setAnalyticsData(analytics);
       setVendorStores(stores);
+      setAdsEnabled(adsSettings.ads_enabled);
+      setAdsenseCode(adsSettings.adsense_code);
     } finally {
       setLoading(false);
     }
@@ -305,6 +312,28 @@ export function SuperAdminDashboard() {
       method: "POST",
       token,
     });
+    await load();
+  };
+
+  const updateAdsSettings = async () => {
+    if (!token) return;
+    await api("/api/super-admin/ads-settings", {
+      method: "PUT",
+      token,
+      body: JSON.stringify({ ads_enabled: adsEnabled, adsense_code: adsenseCode }),
+    });
+    await load();
+  };
+
+  const updateCommissionRate = async (storeId: string) => {
+    if (!token || !newCommissionRate) return;
+    await api(`/api/super-admin/vendor-stores/${storeId}/commission`, {
+      method: "PUT",
+      token,
+      body: JSON.stringify({ commission_rate: parseFloat(newCommissionRate) }),
+    });
+    setEditingCommissionStore(null);
+    setNewCommissionRate("");
     await load();
   };
 
@@ -992,12 +1021,53 @@ export function SuperAdminDashboard() {
                             </div>
                           </div>
                           <div className="text-right">
-                            <p dir="ltr" className="font-bold text-pink-400">
-                              {store.commission_rate}%
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              Earned: {formatNumber(store.total_earned, { maximumFractionDigits: 0 })}
-                            </p>
+                            {editingCommissionStore?.id === store.id ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  max="100"
+                                  className="w-20 rounded border border-slate-700 bg-black/40 px-2 py-1 text-sm text-white"
+                                  defaultValue={store.commission_rate}
+                                  onChange={(e) => setNewCommissionRate(e.target.value)}
+                                />
+                                <Button
+                                  size="sm"
+                                  className="bg-emerald-500 hover:bg-emerald-600"
+                                  onClick={() => void updateCommissionRate(store.id)}
+                                >
+                                  Save
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setEditingCommissionStore(null);
+                                    setNewCommissionRate("");
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <>
+                                <p dir="ltr" className="font-bold text-pink-400">
+                                  {store.commission_rate}%
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  Earned: {formatNumber(store.total_earned, { maximumFractionDigits: 0 })}
+                                </p>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="mt-2 border-pink-500/50 hover:bg-pink-500/10"
+                                  onClick={() => setEditingCommissionStore(store)}
+                                >
+                                  Edit %
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -1005,6 +1075,50 @@ export function SuperAdminDashboard() {
                   ) : (
                     <p className="text-slate-500 text-center py-8">No vendor stores registered</p>
                   )}
+                </CardContent>
+              </Card>
+
+              {/* Ads Control Section */}
+              <Card className="bg-[#121214] border border-orange-500/25">
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <Bell className="text-orange-400" size={20} />
+                    Ads Control (Landing Page Only)
+                  </h3>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between p-4 bg-black/40 rounded-xl border border-slate-700/50">
+                      <div>
+                        <p className="font-semibold text-white">Enable Google AdSense</p>
+                        <p className="text-xs text-slate-500">Show ads only on landing page</p>
+                      </div>
+                      <Button
+                        variant={adsEnabled ? "default" : "outline"}
+                        className={adsEnabled ? "bg-orange-500 hover:bg-orange-600" : "border-orange-500/50 hover:bg-orange-500/10"}
+                        onClick={() => {
+                          setAdsEnabled(!adsEnabled);
+                          void updateAdsSettings();
+                        }}
+                      >
+                        {adsEnabled ? "ON" : "OFF"}
+                      </Button>
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-sm text-slate-300">AdSense Publisher ID</label>
+                      <input
+                        type="text"
+                        className="w-full rounded-lg border border-slate-700 bg-black/40 px-3 py-2 text-sm text-white"
+                        placeholder="pub-xxxxxxxxxxxxxxxx"
+                        value={adsenseCode}
+                        onChange={(e) => setAdsenseCode(e.target.value)}
+                      />
+                      <Button
+                        className="w-full bg-orange-500 hover:bg-orange-600"
+                        onClick={() => void updateAdsSettings()}
+                      >
+                        Save AdSense Code
+                      </Button>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </div>

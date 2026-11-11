@@ -156,6 +156,8 @@ export function Landing() {
   const year = String(new Date().getFullYear());
   const [howItWorksSettings, setHowItWorksSettings] = useState<{ mediaUrl?: string; mediaType?: string }>({});
   const [videoError, setVideoError] = useState(false);
+  const [adsEnabled, setAdsEnabled] = useState(false);
+  const [adsenseCode, setAdsenseCode] = useState("");
 
   useEffect(() => {
     void fetch(`${getApiUrlPrefix().replace(/\/$/, "")}/settings/public`)
@@ -167,6 +169,15 @@ export function Landing() {
             mediaType: j.settings.how_it_works_media_type,
           });
         }
+      })
+      .catch(() => undefined);
+
+    // Fetch ads settings
+    void fetch("/api/public/ads-enabled")
+      .then((r) => r.json() as Promise<{ enabled: boolean; adsense_code: string }>)
+      .then((j) => {
+        setAdsEnabled(j.enabled);
+        setAdsenseCode(j.adsense_code);
       })
       .catch(() => undefined);
   }, []);
@@ -246,6 +257,35 @@ export function Landing() {
         </div>
         <p className="mt-4 text-xs text-slate-600 max-w-xl mx-auto">{t("landing.afterLoginPay")}</p>
       </section>
+
+      {/* AdSense Banner Placeholder - Only shows when enabled by Super Admin */}
+      {adsEnabled && (
+        <section className="max-w-6xl mx-auto px-4 pb-8">
+          <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-4 text-center">
+            {adsenseCode ? (
+              <div
+                dangerouslySetInnerHTML={{
+                  __html: `
+                    <ins
+                      className="adsbygoogle"
+                      style="display:block"
+                      data-ad-client="${adsenseCode}"
+                      data-ad-slot="auto"
+                      data-ad-format="auto"
+                      data-full-width-responsive="true"
+                    ></ins>
+                    <script>
+                      (adsbygoogle = window.adsbygoogle || []).push({});
+                    </script>
+                  `
+                }}
+              />
+            ) : (
+              <p className="text-slate-500 text-sm">Ad Space - Configure AdSense code in Super Admin Dashboard</p>
+            )}
+          </div>
+        </section>
+      )}
 
       <section id="plans" className="max-w-6xl mx-auto px-4 pb-16 scroll-mt-24">
         <div className="text-center mb-10">

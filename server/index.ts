@@ -2045,6 +2045,24 @@ app.post("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEdito
   }
 });
 
+app.put("/api/super-admin/vendor-stores/:id/commission", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { commission_rate } = req.body;
+
+    await db.prepare(`
+      UPDATE vendor_stores
+      SET commission_rate = ?, updated_at = NOW()
+      WHERE id = ?
+    `).run(commission_rate, id);
+
+    res.json({ message: "Commission rate updated successfully" });
+  } catch (error) {
+    console.error("[Super Admin] Error updating commission rate:", error);
+    res.status(500).json({ error: "Failed to update commission rate" });
+  }
+});
+
 // Affiliate Transactions Management
 app.get("/api/super-admin/affiliate-transactions", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
@@ -2095,6 +2113,61 @@ app.put("/api/super-admin/affiliate-transactions/:id/status", authMiddleware, pl
   } catch (error) {
     console.error("[Super Admin] Error updating transaction status:", error);
     res.status(500).json({ error: "Failed to update transaction status" });
+  }
+});
+
+// Ads Control Endpoints
+app.get("/api/super-admin/ads-settings", authMiddleware, platformSettingsEditor, async (_req, res) => {
+  try {
+    const adsEnabled = await db.prepare("SELECT value FROM app_settings WHERE key = 'ads_enabled'").get() as { value: string } | undefined;
+    const adsenseCode = await db.prepare("SELECT value FROM app_settings WHERE key = 'adsense_code'").get() as { value: string } | undefined;
+
+    res.json({
+      ads_enabled: adsEnabled?.value === 'true',
+      adsense_code: adsenseCode?.value || ''
+    });
+  } catch (error) {
+    console.error("[Super Admin] Error fetching ads settings:", error);
+    res.status(500).json({ error: "Failed to fetch ads settings" });
+  }
+});
+
+app.put("/api/super-admin/ads-settings", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const { ads_enabled, adsense_code } = req.body;
+
+    await db.prepare(`
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES ('ads_enabled', ?, NOW())
+      ON CONFLICT (key) DO UPDATE SET value = ?, updated_at = NOW()
+    `).run(ads_enabled ? 'true' : 'false', ads_enabled ? 'true' : 'false');
+
+    await db.prepare(`
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES ('adsense_code', ?, NOW())
+      ON CONFLICT (key) DO UPDATE SET value = ?, updated_at = NOW()
+    `).run(adsense_code || '', adsense_code || '');
+
+    res.json({ message: "Ads settings updated successfully" });
+  } catch (error) {
+    console.error("[Super Admin] Error updating ads settings:", error);
+    res.status(500).json({ error: "Failed to update ads settings" });
+  }
+});
+
+// Public endpoint to check if ads are enabled (for landing page)
+app.get("/api/public/ads-enabled", async (_req, res) => {
+  try {
+    const adsEnabled = await db.prepare("SELECT value FROM app_settings WHERE key = 'ads_enabled'").get() as { value: string } | undefined;
+    const adsenseCode = await db.prepare("SELECT value FROM app_settings WHERE key = 'adsense_code'").get() as { value: string } | undefined;
+
+    res.json({
+      enabled: adsEnabled?.value === 'true',
+      adsense_code: adsenseCode?.value || ''
+    });
+  } catch (error) {
+    console.error("[Public] Error fetching ads status:", error);
+    res.json({ enabled: false, adsense_code: '' });
   }
 });
 

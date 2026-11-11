@@ -228,6 +228,15 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Initialize ads settings
+INSERT INTO app_settings (key, value, updated_at)
+VALUES ('ads_enabled', 'false', NOW())
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO app_settings (key, value, updated_at)
+VALUES ('adsense_code', '', NOW())
+ON CONFLICT (key) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS inventory_products (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
