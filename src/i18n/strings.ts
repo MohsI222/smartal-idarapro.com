@@ -4311,6 +4311,8 @@ const fr: Dict = {
   "nav.transportLogistics": "Transport & logistique",
   "nav.memberMgmt": "Instituts & centres — adhérents",
   "nav.govHub": "Portail des services publics",
+  "nav.visaRadar": "Radar des visas",
+  "nav.nfcCard": "Carte NFC intelligente",
   "section.transport_logistics.title": "Transport & logistique intelligents",
   "section.transport_logistics.short": "TL Pro",
   "section.delivery_hub.title": "Radar des commandes & livraison",
@@ -5264,6 +5266,9 @@ const es: Dict = {
   "nav.aiDesignStudio": "Estudio de diseño IA",
   "nav.weddingStudio": "Estudio de invitaciones de boda",
   "nav.transportLogistics": "Transporte y logística",
+  "nav.govHub": "Portal de servicios públicos",
+  "nav.visaRadar": "Radar de visas",
+  "nav.nfcCard": "Tarjeta NFC inteligente",
 
   // Delivery Hub translations
   "deliveryHub.title": "Radar de pedidos y entrega",

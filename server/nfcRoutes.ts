@@ -1,7 +1,7 @@
 import express from "express";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
-import { uploadToCloudinary } from "../lib/cloudinaryClient";
+import { uploadToCloudinary } from "./cloudinaryService";
 import sharp from "sharp";
 import { authMiddleware } from "./index";
 
@@ -16,7 +16,8 @@ function setUserIdForRLS(userId: string, callback: () => void) {
 // Helper: Compress image before upload
 async function compressAndUploadImage(
   fileBuffer: Buffer,
-  folder: string = "nfc-cards"
+  folder: string = "nfc-cards",
+  fileName: string = "image"
 ): Promise<string> {
   try {
     // Compress image using sharp
@@ -26,8 +27,8 @@ async function compressAndUploadImage(
       .toBuffer();
 
     // Upload to Cloudinary
-    const result = await uploadToCloudinary(compressedBuffer, folder);
-    return result.secure_url;
+    const url = await uploadToCloudinary(compressedBuffer, folder, fileName, "image/jpeg");
+    return url;
   } catch (error) {
     console.error("[NFC] Error compressing/uploading image:", error);
     throw new Error("Failed to process image");
@@ -167,7 +168,7 @@ router.post("/api/nfc/my-card/logo", authMiddleware, async (req, res) => {
     const buffer = Buffer.from(base64Data, "base64");
 
     // Compress and upload
-    const logoUrl = await compressAndUploadImage(buffer, "nfc-logos");
+    const logoUrl = await compressAndUploadImage(buffer, "nfc-logos", `logo-${userId}`);
 
     setUserIdForRLS(userId, () => {
       db.prepare(`
@@ -199,7 +200,7 @@ router.post("/api/nfc/my-card/profile-image", authMiddleware, async (req, res) =
     const base64Data = image.replace(/^data:image\/\w+;base64,/, "");
     const buffer = Buffer.from(base64Data, "base64");
 
-    const profileImageUrl = await compressAndUploadImage(buffer, "nfc-profiles");
+    const profileImageUrl = await compressAndUploadImage(buffer, "nfc-profiles", `profile-${userId}`);
 
     setUserIdForRLS(userId, () => {
       db.prepare(`
