@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   Truck,
   MapPin,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 
@@ -60,6 +61,7 @@ export const PLATFORM_NAV: AppNavItem[] = [
   { to: "/app/tools", icon: LayoutGrid, labelKey: "nav.businessTools" },
   { to: "/app/visa", icon: Radar, labelKey: "nav.visaRadar" },
   { to: "/app/chat", icon: MessageCircle, labelKey: "nav.internalChat" },
+  { to: "/app/nfc-card", icon: Smartphone, labelKey: "nav.nfcCard", emphasize: true },
 ];
 
 /** الوحدات الاحترافية الحالية */

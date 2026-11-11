@@ -16,6 +16,7 @@ import { registerDeliveryHubRoutes } from "./deliveryHubRoutes";
 import { registerPosAgentRoutes } from "./posAgentRoutes";
 import contractsRoutes, { initContractsTables } from "./contractsRoutes";
 import gpsRoutes from "./gpsRoutes";
+import nfcRoutes from "./nfcRoutes";
 import { getTlUploadRoot, getUploadDir } from "./paths";
 import { getVisaRadarProService } from "./visaRadarPro";
 import { randomUUID } from "node:crypto";
@@ -6626,6 +6627,9 @@ app.use("/api/cloudinary", cloudinaryRouter);
 // Initialize contracts tables and register routes
 initContractsTables().catch(err => console.error("[Server] Failed to initialize contracts tables:", err));
 app.use(contractsRoutes);
+
+// NFC Business Cards routes
+app.use(nfcRoutes);
 
 /** TTS API endpoint - using browser Web Speech API (client-side only) */
 app.post("/api/tts", async (_req, res) => {

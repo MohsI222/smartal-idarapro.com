@@ -625,6 +625,31 @@ CREATE INDEX IF NOT EXISTS idx_affiliate_transactions_store ON affiliate_transac
 CREATE INDEX IF NOT EXISTS idx_affiliate_transactions_referral ON affiliate_transactions(referral_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_affiliate_transactions_customer ON affiliate_transactions(customer_user_id, created_at DESC);
 
+-- NFC Smart Business Cards Table
+CREATE TABLE IF NOT EXISTS nfc_business_cards (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  username TEXT UNIQUE NOT NULL,
+  full_name TEXT NOT NULL,
+  job_title TEXT,
+  company_name TEXT,
+  whatsapp TEXT,
+  email TEXT,
+  website TEXT,
+  instagram TEXT,
+  facebook TEXT,
+  linkedin TEXT,
+  logo_url TEXT,
+  profile_image_url TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_nfc_cards_user ON nfc_business_cards(user_id);
+CREATE INDEX IF NOT EXISTS idx_nfc_cards_username ON nfc_business_cards(username);
+CREATE INDEX IF NOT EXISTS idx_nfc_cards_active ON nfc_business_cards(is_active);
+
 CREATE TABLE IF NOT EXISTS platform_analytics (
   id TEXT PRIMARY KEY,
   metric_name TEXT NOT NULL,
@@ -638,6 +663,61 @@ CREATE TABLE IF NOT EXISTS platform_analytics (
 
 CREATE INDEX IF NOT EXISTS idx_platform_analytics_metric ON platform_analytics(metric_name, period_start DESC);
 CREATE INDEX IF NOT EXISTS idx_platform_analytics_store ON platform_analytics(store_id, period_start DESC);
+
+-- Enable RLS for nfc_business_cards
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_tables 
+    WHERE schemaname = 'public' 
+    AND tablename = 'nfc_business_cards'
+  ) THEN
+    ALTER TABLE nfc_business_cards ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE nfc_business_cards FORCE ROW LEVEL SECURITY;
+  END IF;
+END $$;
+
+-- RLS Policies: Users can only access their own cards
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_tables 
+    WHERE schemaname = 'public' 
+    AND tablename = 'nfc_business_cards'
+  ) THEN
+    DROP POLICY IF EXISTS nfc_cards_select_own ON nfc_business_cards;
+    CREATE POLICY nfc_cards_select_own ON nfc_business_cards
+      FOR SELECT
+      USING (user_id = current_setting('app.current_user_id')::TEXT);
+    
+    DROP POLICY IF EXISTS nfc_cards_insert_own ON nfc_business_cards;
+    CREATE POLICY nfc_cards_insert_own ON nfc_business_cards
+      FOR INSERT
+      WITH CHECK (user_id = current_setting('app.current_user_id')::TEXT);
+    
+    DROP POLICY IF EXISTS nfc_cards_update_own ON nfc_business_cards;
+    CREATE POLICY nfc_cards_update_own ON nfc_business_cards
+      FOR UPDATE
+      USING (user_id = current_setting('app.current_user_id')::TEXT);
+    
+    DROP POLICY IF EXISTS nfc_cards_delete_own ON nfc_business_cards;
+    CREATE POLICY nfc_cards_delete_own ON nfc_business_cards
+      FOR DELETE
+      USING (user_id = current_setting('app.current_user_id')::TEXT);
+    
+    -- Super Admin can access all cards
+    DROP POLICY IF EXISTS nfc_cards_admin_all ON nfc_business_cards;
+    CREATE POLICY nfc_cards_admin_all ON nfc_business_cards
+      FOR ALL
+      USING (
+        EXISTS (
+          SELECT 1 FROM users 
+          WHERE id = current_setting('app.current_user_id')::TEXT 
+          AND role = 'superadmin'
+        )
+      );
+  END IF;
+END $$;
 
 -- Cash Drawer Summary Table
 CREATE TABLE IF NOT EXISTS cash_drawer_summaries (

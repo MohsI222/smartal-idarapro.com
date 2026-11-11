@@ -1099,6 +1099,7 @@ const arMA: Dict = {
   "shell.more": "المزيد",
 
   "nav.visaRadar": "رادار التأشيرات / Visa radar",
+  "nav.nfcCard": "بطاقة NFC الذكية / NFC Smart Card",
   "nav.govHub": "بوابة الخدمات العمومية / Public services gateway",
   "nav.eduPrint": "الطباعة التعليمية / Edu print",
   "nav.techAuto": "TechAuto صيانة / TechAuto",
@@ -3334,6 +3335,7 @@ const en: Dict = {
   "shell.more": "More",
 
   "nav.visaRadar": "Visa radar",
+  "nav.nfcCard": "NFC Smart Card",
   "nav.govHub": "Public services gateway",
   "nav.eduPrint": "Educational print",
   "nav.techAuto": "TechAuto",

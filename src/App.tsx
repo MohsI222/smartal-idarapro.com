@@ -135,6 +135,12 @@ const AiDesignStudio = lazy(() =>
 const PosAgentApp = lazy(() =>
   import("@/pages/PosAgentApp").then((m) => ({ default: m.PosAgentApp }))
 );
+const NfcPublicCard = lazy(() =>
+  import("@/pages/NfcPublicCard").then((m) => ({ default: m.NfcPublicCard }))
+);
+const NfcCardManager = lazy(() =>
+  import("@/features/nfc/NfcCardManager").then((m) => ({ default: m.NfcCardManager }))
+);
 
 function Protected({ children }: { children: ReactNode }) {
   const { token, loading, user } = useAuth();
@@ -228,6 +234,7 @@ function AppRoutes() {
       <Route path="/cgu" element={<CguPage />} />
       <Route path="/pos-agent" element={<PosAgentApp />} />
       <Route path="/agent-pos" element={<PosAgentApp />} />
+      <Route path="/card/:username" element={<NfcPublicCard />} />
       <Route path="/trust" element={<TrustCharterPage />} />
       <Route path="/subscription-contract" element={<SubscriptionContractPage />} />
       <Route path="/production" element={<TlDepartmentPage dept="production" />} />
@@ -275,6 +282,7 @@ function AppRoutes() {
         <Route path="edu-print" element={<EduPrintModule />} />
         <Route path="techauto" element={<TechAutoModule />} />
         <Route path="chat" element={<InternalChatModule />} />
+        <Route path="nfc-card" element={<NfcCardManager />} />
         <Route path="academy" element={<CorporateAcademyModule />} />
         <Route path="tools" element={<BusinessToolsModule />} />
         <Route path="legal-ai" element={<LegalEditor />} />
