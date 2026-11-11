@@ -1247,6 +1247,13 @@ app.post("/api/auth/login", authLoginLimiter, async (req, res) => {
     }
   }
 
+  // Update user online status and last active time
+  await db.prepare(`
+    UPDATE users 
+    SET is_online = 1, last_active_at = NOW() 
+    WHERE id = ?
+  `).run(user.id);
+
   // Auto-create employee and permissions records if they don't exist
   try {
     const existingEmployee = await db
@@ -2171,6 +2178,22 @@ app.get("/api/public/ads-enabled", async (_req, res) => {
   }
 });
 
+// Logout endpoint - update user online status
+app.post("/api/auth/logout", authMiddleware, async (req, res) => {
+  try {
+    const userId = (req as express.Request & { userId: string }).userId;
+    await db.prepare(`
+      UPDATE users 
+      SET is_online = 0, last_active_at = NOW() 
+      WHERE id = ?
+    `).run(userId);
+    res.json({ message: "Logged out successfully" });
+  } catch (error) {
+    console.error("[Logout] Error updating user status:", error);
+    res.status(500).json({ error: "Failed to logout" });
+  }
+});
+
 // Regular user shift reports endpoints
 app.get("/api/shift-reports", authMiddleware, async (req, res) => {
   try {
@@ -2902,6 +2925,7 @@ app.get("/api/admin/users", authMiddleware, superAdminOnly, async (_req, res) =>
   const users = await db
     .prepare(
       `SELECT u.id, u.email, u.name, u.role, u.created_at, u.trial_ends_at, u.account_locked,
+        u.is_online, u.last_active_at,
         s.plan_id, s.status AS sub_status, s.ends_at AS sub_ends_at, s.payment_method
        FROM users u
        LEFT JOIN subscriptions s ON s.id = (

@@ -387,19 +387,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      // Call backend to update online status
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+    } catch (error) {
+      console.error('[AuthContext] Logout API error:', error);
+    }
+
     // Clear all local storage data
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(SUBSCRIPTION_KEY);
     localStorage.removeItem('idara_token');
-    
+
     // Clear all React state
     setToken(null);
     setUser(null);
     setSubscription(null);
     setDevices([]);
-    
+
     // Clear any other cached data
     Object.keys(localStorage).forEach(key => {
       if (key.startsWith('cache_') || key.startsWith('query_') || key.startsWith('supabase_')) {

@@ -130,6 +130,8 @@ type AdminUserRow = {
   sub_ends_at: string | null;
   payment_method: string | null;
   account_locked: number | boolean;
+  is_online: number | boolean;
+  last_active_at: string | null;
 };
 
 type AdminSubStats = {
@@ -685,6 +687,7 @@ export function SuperAdminDashboard() {
                     <thead>
                       <tr className="border-b border-slate-700 text-slate-400">
                         <th className="py-2 pe-3">{t("admin.colUser")}</th>
+                        <th className="py-2 pe-3">Status</th>
                         <th className="py-2 pe-3">{t("admin.colPlan")}</th>
                         <th className="py-2 pe-3">{t("admin.colSubStatus")}</th>
                         <th className="py-2 pe-3">{t("admin.colEnds")}</th>
@@ -697,11 +700,24 @@ export function SuperAdminDashboard() {
                       {adminUsers.map((u) => {
                         const pk = u.plan_id ? PLAN_LABEL_KEYS[u.plan_id] : null;
                         const access = subscriptionAccessState(u);
+                        const isOnline = Boolean(u.is_online);
+                        const lastActive = u.last_active_at ? new Date(u.last_active_at).toLocaleString() : 'Never';
                         return (
                           <tr key={u.id} className="border-b border-slate-800/80">
                             <td className="py-2 pe-3 align-top">
                               <div className="font-semibold text-white">{u.name}</div>
                               <div className="text-xs text-slate-500">{u.email}</div>
+                            </td>
+                            <td className="py-2 pe-3 align-top">
+                              <div className="flex items-center gap-2">
+                                <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+                                <span className={isOnline ? 'text-emerald-400 font-medium' : 'text-red-400'}>
+                                  {isOnline ? 'Online' : 'Offline'}
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-500 mt-1">
+                                Last: {lastActive}
+                              </div>
                             </td>
                             <td className="py-2 pe-3 align-top text-slate-300">
                               {pk ? t(pk) : u.plan_id ?? "—"}

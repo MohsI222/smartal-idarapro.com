@@ -17,11 +17,15 @@ CREATE TABLE IF NOT EXISTS users (
   account_locked INTEGER NOT NULL DEFAULT 0,
   trial_balance DOUBLE PRECISION NOT NULL DEFAULT 1000,
   ai_api_key TEXT,
-  ai_provider TEXT DEFAULT 'gemini'
+  ai_provider TEXT DEFAULT 'gemini',
+  last_active_at TIMESTAMPTZ,
+  is_online INTEGER NOT NULL DEFAULT 0
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_api_key TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_provider TEXT DEFAULT 'gemini';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_online INTEGER NOT NULL DEFAULT 0;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code
   ON users (referral_code) WHERE referral_code IS NOT NULL AND referral_code <> '';
