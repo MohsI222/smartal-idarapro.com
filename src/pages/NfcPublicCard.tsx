@@ -37,7 +37,9 @@ export function NfcPublicCard() {
       const res = await api<{ card: NfcCard }>(`/api/nfc/public/card/${username}`);
       setCard(res.card);
       // Generate QR code URL
-      setQrCode(`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.href)}`);
+      if (res.card) {
+        setQrCode(`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.href)}`);
+      }
     } catch (error) {
       console.error("[NFC] Error loading card:", error);
     } finally {
@@ -46,10 +48,11 @@ export function NfcPublicCard() {
   };
 
   const handleShare = async () => {
+    if (!card) return;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `${card?.full_name} - Digital Business Card`,
+          title: `${card.full_name} - Digital Business Card`,
           url: window.location.href,
         });
       } catch (error) {
@@ -64,14 +67,14 @@ export function NfcPublicCard() {
 
   const handleSaveContact = () => {
     if (!card) return;
-    
+
     const vcard = [
       "BEGIN:VCARD",
       "VERSION:3.0",
-      `FN:${card.full_name}`,
+      `FN:${card.full_name || ""}`,
       card.job_title ? `TITLE:${card.job_title}` : "",
       card.company_name ? `ORG:${card.company_name}` : "",
-      card.phone ? `TEL:${card.phone}` : "",
+      card.whatsapp ? `TEL:${card.whatsapp}` : "",
       card.email ? `EMAIL:${card.email}` : "",
       card.website ? `URL:${card.website}` : "",
       "END:VCARD",
@@ -81,7 +84,7 @@ export function NfcPublicCard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${card.full_name.replace(/\s+/g, "_")}.vcf`;
+    a.download = `${(card.full_name || "contact").replace(/\s+/g, "_")}.vcf`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -111,7 +114,7 @@ export function NfcPublicCard() {
       <div className="bg-black/20 backdrop-blur-md border-b border-white/10 py-4">
         <div className="max-w-4xl mx-auto px-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {profileImage && (
+            {card.profile_image_url && (
               <img
                 src={card.profile_image_url}
                 alt={card.full_name}
@@ -124,11 +127,11 @@ export function NfcPublicCard() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handleShare}>
+            <Button variant="outline" size="sm" onClick={handleShare} disabled={!card}>
               <Share2 className="size-4 mr-2" />
               Share
             </Button>
-            <Button variant="outline" size="sm" onClick={handleSaveContact}>
+            <Button variant="outline" size="sm" onClick={handleSaveContact} disabled={!card}>
               <Download className="size-4 mr-2" />
               Save Contact
             </Button>
@@ -141,7 +144,7 @@ export function NfcPublicCard() {
         <div className="grid gap-8 md:grid-cols-2">
           {/* Left: Profile */}
           <div className="space-y-6">
-            {profileImage && (
+            {card.profile_image_url && (
               <Card className="bg-white/10 backdrop-blur-md border border-white/20 overflow-hidden">
                 <CardContent className="p-0">
                   <img
@@ -222,6 +225,9 @@ export function NfcPublicCard() {
                       Call
                     </a>
                   </Button>
+                )}
+                {!card.whatsapp && !card.email && (
+                  <p className="text-white/60 text-sm text-center py-4">No contact information available</p>
                 )}
               </CardContent>
             </Card>

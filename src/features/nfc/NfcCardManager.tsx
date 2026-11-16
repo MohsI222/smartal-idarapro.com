@@ -52,6 +52,10 @@ export function NfcCardManager() {
   const [logoImage, setLogoImage] = useState<string>("");
   const [profileImage, setProfileImage] = useState<string>("");
 
+  const randomString = (length: number) => {
+    return Math.random().toString(36).substring(2, 2 + length);
+  };
+
   useEffect(() => {
     loadCard();
   }, [token]);
@@ -97,6 +101,20 @@ export function NfcCardManager() {
         }),
       });
       setCard(res.card);
+      // Update form data with saved card data
+      setFormData({
+        full_name: res.card.full_name,
+        job_title: res.card.job_title || "",
+        company_name: res.card.company_name || "",
+        whatsapp: res.card.whatsapp || "",
+        email: res.card.email || "",
+        website: res.card.website || "",
+        instagram: res.card.instagram || "",
+        facebook: res.card.facebook || "",
+        linkedin: res.card.linkedin || "",
+      });
+      setLogoImage(res.card.logo_url || "");
+      setProfileImage(res.card.profile_image_url || "");
       toast.success("Card created successfully!");
     } catch (error: any) {
       toast.error(error.error || "Failed to create card");
@@ -106,18 +124,35 @@ export function NfcCardManager() {
   };
 
   const handleUpdateCard = async () => {
-    if (!token || !card) return;
+    if (!token) return;
     setSaving(true);
     try {
+      console.log("[NFC] Saving card with data:", formData);
       const res = await api<{ card: NfcCard }>("/api/nfc/my-card", {
         method: "PUT",
         token,
         body: JSON.stringify(formData),
       });
+      console.log("[NFC] Card saved successfully:", res.card);
       setCard(res.card);
-      toast.success("Card updated successfully!");
+      // Update form data with saved card data
+      setFormData({
+        full_name: res.card.full_name,
+        job_title: res.card.job_title || "",
+        company_name: res.card.company_name || "",
+        whatsapp: res.card.whatsapp || "",
+        email: res.card.email || "",
+        website: res.card.website || "",
+        instagram: res.card.instagram || "",
+        facebook: res.card.facebook || "",
+        linkedin: res.card.linkedin || "",
+      });
+      setLogoImage(res.card.logo_url || "");
+      setProfileImage(res.card.profile_image_url || "");
+      toast.success(card ? "Card updated successfully!" : "Card created successfully!");
     } catch (error) {
-      toast.error("Failed to update card");
+      console.error("[NFC] Error saving card:", error);
+      toast.error("Failed to save card");
     } finally {
       setSaving(false);
     }
@@ -176,14 +211,29 @@ export function NfcCardManager() {
   };
 
   const handlePreview = () => {
-    if (card) {
+    if (card && card.username) {
       setPreviewUrl(`${window.location.origin}/card/${card.username}`);
       setShowPreview(true);
+    } else {
+      alert("Please save your card first to generate a preview URL");
     }
   };
 
-  const randomString = (length: number) => {
-    return Math.random().toString(36).substring(2, 2 + length);
+  const handleToggleActive = async () => {
+    if (!token || !card) return;
+    setSaving(true);
+    try {
+      const res = await api<{ card: NfcCard }>("/api/nfc/my-card/toggle-active", {
+        method: "PUT",
+        token,
+      });
+      setCard(res.card);
+      toast.success(res.card.is_active === 1 ? "Card activated!" : "Card deactivated!");
+    } catch (error) {
+      toast.error("Failed to toggle card status");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -229,9 +279,14 @@ export function NfcCardManager() {
             <Eye className="size-4 mr-2" />
             Preview
           </Button>
-          <Badge className={card.is_active ? "bg-emerald-500" : "bg-red-500"}>
-            {card.is_active ? "Active" : "Inactive"}
-          </Badge>
+          <Button
+            variant={card.is_active === 1 ? "outline" : "default"}
+            size="sm"
+            onClick={handleToggleActive}
+            disabled={saving}
+          >
+            {card.is_active === 1 ? "Active" : "Inactive"}
+          </Button>
         </div>
       </div>
 
@@ -375,7 +430,7 @@ export function NfcCardManager() {
             <div className="p-4 bg-black/40 rounded-lg border border-slate-700">
               <p className="text-sm text-slate-400 mb-2">Your Card URL:</p>
               <p className="text-emerald-400 font-mono text-sm break-all">
-                {window.location.origin}/card/{card.username}
+                {card.username ? `${window.location.origin}/card/${card.username}` : "URL will be available after card creation"}
               </p>
             </div>
           </CardContent>
