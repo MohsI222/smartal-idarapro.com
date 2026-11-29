@@ -17,10 +17,18 @@ import { registerPosAgentRoutes } from "./posAgentRoutes";
 import contractsRoutes, { initContractsTables } from "./contractsRoutes";
 import gpsRoutes from "./gpsRoutes";
 import nfcRoutes from "./nfcRoutes";
+import inventoryRoutes from "./inventoryRoutes";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { fileURLToPath } from "url";
+import { dirname } from "path";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 import { getTlUploadRoot, getUploadDir } from "./paths";
 import { getVisaRadarProService } from "./visaRadarPro";
 import { randomUUID } from "node:crypto";
-import { db, initDatabase } from "./db";
+import { db, initDatabase, getPool } from "./db";
 import { hashPassword, signToken, verifyPassword, verifyToken } from "./crypto";
 import { ensureSuperAdmin, genReferralCode } from "./seed";
 import { eventEmitter, emitDatabaseChange } from "./eventEmitter";
@@ -287,6 +295,106 @@ try {
   }
 }
 
+async function initializeLoyaltyPoints() {
+  try {
+    const pool = getPool();
+
+    // Create customer_loyalty table if it doesn't exist
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS customer_loyalty (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        phone_number TEXT NOT NULL,
+        store_id TEXT NOT NULL,
+        visit_count INTEGER NOT NULL DEFAULT 0,
+        points INTEGER NOT NULL DEFAULT 0,
+        total_spent DOUBLE PRECISION NOT NULL DEFAULT 0,
+        last_visit_at TIMESTAMPTZ,
+        reward_redeemed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(phone_number, store_id)
+      )
+    `);
+
+    console.log("[Loyalty] Customer loyalty table initialized");
+  } catch (error: any) {
+    console.error("[Loyalty] Error initializing loyalty points:", error.message);
+  }
+}
+
+async function migrateDeliveryHubOrderFields() {
+  try {
+    const pool = getPool();
+
+    // Add lat, lng columns to delivery_hub_orders
+    try {
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_orders
+        ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION
+      `);
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_orders
+        ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION
+      `);
+      console.log("[Migration] lat, lng columns added to delivery_hub_orders");
+    } catch (e) {
+      console.log("[Migration] lat, lng columns already exist or error:", e);
+    }
+
+    // Add address column if it doesn't exist (schema has customer_address but actual column is address)
+    try {
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_orders
+        ADD COLUMN IF NOT EXISTS address TEXT
+      `);
+      console.log("[Migration] address column added to delivery_hub_orders");
+    } catch (e) {
+      console.log("[Migration] address column already exists or error:", e);
+    }
+
+    // Add title, price columns to delivery_hub_order_items
+    try {
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_order_items
+        ADD COLUMN IF NOT EXISTS title TEXT
+      `);
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_order_items
+        ADD COLUMN IF NOT EXISTS price DOUBLE PRECISION NOT NULL DEFAULT 0
+      `);
+      console.log("[Migration] title, price columns added to delivery_hub_order_items");
+    } catch (e) {
+      console.log("[Migration] title, price columns already exist or error:", e);
+    }
+
+    // Add product_name column if it doesn't exist
+    try {
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_order_items
+        ADD COLUMN IF NOT EXISTS product_name TEXT
+      `);
+      console.log("[Migration] product_name column added to delivery_hub_order_items");
+    } catch (e) {
+      console.log("[Migration] product_name column already exists or error:", e);
+    }
+
+    // Add unit_price column if it doesn't exist
+    try {
+      await pool.query(`
+        ALTER TABLE public.delivery_hub_order_items
+        ADD COLUMN IF NOT EXISTS unit_price DOUBLE PRECISION NOT NULL DEFAULT 0
+      `);
+      console.log("[Migration] unit_price column added to delivery_hub_order_items");
+    } catch (e) {
+      console.log("[Migration] unit_price column already exists or error:", e);
+    }
+
+    console.log("[Migration] Delivery Hub order fields migration completed");
+  } catch (error: any) {
+    console.error("[Migration] Error migrating delivery hub order fields:", error.message);
+  }
+}
+
 async function migrateAutoRealEstateDateFields() {
   try {
     // Add insurance_expiry column
@@ -463,25 +571,7 @@ async function migrateGpsAndRelatedTables() {
     }
   }
 
-  // Create customer_loyalty table
-  try {
-    await db.prepare(`
-      CREATE TABLE IF NOT EXISTS customer_loyalty (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-        phone_number TEXT NOT NULL,
-        customer_name TEXT,
-        points INTEGER NOT NULL DEFAULT 0,
-        total_purchases DOUBLE PRECISION NOT NULL DEFAULT 0,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        UNIQUE (user_id, phone_number)
-      )
-    `).run();
-    console.log("[Migration] customer_loyalty table created");
-  } catch (error: any) {
-    console.error("[Migration] Error creating customer_loyalty table:", error.message);
-  }
+
 
   // Create cash_expenses table
   try {
@@ -1966,33 +2056,56 @@ app.delete("/api/super-admin/shift-reports/:id", authMiddleware, platformSetting
 });
 
 // Super Admin Dashboard Analytics
-app.get("/api/super-admin/analytics", authMiddleware, platformSettingsEditor, async (_req, res) => {
+app.get("/api/super-admin/analytics", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
+    const pool = getPool();
+    const { period } = req.query; // 'all', 'today', 'week', 'month'
+
     // Total users
-    const totalUsers = await db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
+    const totalUsers = await pool.query("SELECT COUNT(*) as count FROM users WHERE role != 'superadmin'").then(r => r.rows[0].count);
 
-    // Active stores
-    const activeStores = await db.prepare("SELECT COUNT(*) as count FROM vendor_stores WHERE is_active = 1").get() as { count: number };
+    // Active stores (from delivery_hub_stores)
+    const activeStores = await pool.query("SELECT COUNT(*) as count FROM delivery_hub_stores WHERE is_active = true").then(r => r.rows[0].count);
 
-    // Total sales (from POS)
-    const totalSales = await db.prepare("SELECT COALESCE(SUM(total_amount), 0) as total FROM pos_agent_sales").get() as { total: number };
+    // Total sales (from delivery_hub_orders - completed orders only)
+    let dateFilter = "";
+    if (period === 'today') {
+      dateFilter = "AND DATE(created_at) = CURRENT_DATE";
+    } else if (period === 'week') {
+      dateFilter = "AND created_at >= NOW() - INTERVAL '7 days'";
+    } else if (period === 'month') {
+      dateFilter = "AND created_at >= NOW() - INTERVAL '30 days'";
+    }
+
+    const totalSales = await pool.query(`
+      SELECT COALESCE(SUM(total), 0) as total
+      FROM delivery_hub_orders
+      WHERE status = 'completed' ${dateFilter}
+    `).then(r => r.rows[0].total);
 
     // Total commissions pending
-    const pendingCommissions = await db.prepare("SELECT COALESCE(SUM(platform_commission), 0) as total FROM affiliate_transactions WHERE status = 'pending'").get() as { total: number };
+    const pendingCommissions = await pool.query(`
+      SELECT COALESCE(SUM(platform_commission), 0) as total
+      FROM affiliate_transactions
+      WHERE status = 'pending' ${dateFilter}
+    `).then(r => r.rows[0].total);
 
-    // Sales by store
-    const salesByStore = await db.prepare(`
-      SELECT u.name as store_name, u.email, COUNT(pas.id) as sales_count, COALESCE(SUM(pas.total_amount), 0) as total_revenue
-      FROM users u
-      LEFT JOIN pos_agent_sales pas ON u.id = pas.user_id
-      WHERE u.role != 'super_admin'
-      GROUP BY u.id, u.name, u.email
+    // Sales by store (from delivery_hub_orders)
+    const salesByStore = await pool.query(`
+      SELECT dhs.name as store_name,
+             dhs.user_id,
+             COUNT(dho.id) as sales_count,
+             COALESCE(SUM(dho.total), 0) as total_revenue
+      FROM delivery_hub_stores dhs
+      LEFT JOIN delivery_hub_orders dho ON dhs.id = dho.store_id AND dho.status = 'completed' ${dateFilter}
+      WHERE dhs.is_active = true
+      GROUP BY dhs.id, dhs.name, dhs.user_id
       ORDER BY total_revenue DESC
       LIMIT 10
-    `).all();
+    `).then(r => r.rows);
 
     // Recent transactions
-    const recentTransactions = await db.prepare(`
+    const recentTransactions = await pool.query(`
       SELECT at.id, at.transaction_type, at.amount, at.commission_amount, at.status, at.created_at,
              u.name as referral_user_name, u.email as referral_user_email,
              vs.store_name
@@ -2001,13 +2114,13 @@ app.get("/api/super-admin/analytics", authMiddleware, platformSettingsEditor, as
       LEFT JOIN vendor_stores vs ON at.store_id = vs.id
       ORDER BY at.created_at DESC
       LIMIT 20
-    `).all();
+    `).then(r => r.rows);
 
     res.json({
-      totalUsers: totalUsers.count,
-      activeStores: activeStores.count,
-      totalSales: totalSales.total,
-      pendingCommissions: pendingCommissions.total,
+      totalUsers,
+      activeStores,
+      totalSales,
+      pendingCommissions,
       salesByStore,
       recentTransactions
     });
@@ -2017,17 +2130,124 @@ app.get("/api/super-admin/analytics", authMiddleware, platformSettingsEditor, as
   }
 });
 
+// Delete commissions by period
+app.delete("/api/super-admin/commissions/delete", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const pool = getPool();
+    const { period } = req.query; // 'all', 'today', 'week', 'month'
+
+    let dateFilter = "";
+    if (period === 'today') {
+      dateFilter = "AND DATE(at.created_at) = CURRENT_DATE";
+    } else if (period === 'week') {
+      dateFilter = "AND at.created_at >= NOW() - INTERVAL '7 days'";
+    } else if (period === 'month') {
+      dateFilter = "AND at.created_at >= NOW() - INTERVAL '30 days'";
+    }
+
+    // First, calculate the amount to deduct from each store
+    const affectedStores = await pool.query(`
+      SELECT store_id,
+             SUM(platform_commission) as total_platform,
+             SUM(store_commission) as total_store
+      FROM affiliate_transactions at
+      WHERE at.status = 'approved' ${dateFilter}
+      GROUP BY store_id
+    `);
+
+    // Delete the transactions
+    const result = await pool.query(`
+      DELETE FROM affiliate_transactions at
+      WHERE at.status = 'approved' ${dateFilter}
+    `);
+
+    // Reset vendor store earnings by deducting the deleted amounts
+    for (const store of affectedStores.rows) {
+      await pool.query(`
+        UPDATE vendor_stores
+        SET platform_earnings = GREATEST(0, platform_earnings - $1),
+            store_earnings = GREATEST(0, store_earnings - $2),
+            updated_at = NOW()
+        WHERE id = $3
+      `, [store.total_platform || 0, store.total_store || 0, store.store_id]);
+    }
+
+    res.json({ success: true, deletedCount: result.rowCount });
+  } catch (error) {
+    console.error("[Super Admin] Error deleting commissions:", error);
+    res.status(500).json({ error: "Failed to delete commissions" });
+  }
+});
+
+// Delete single affiliate transaction
+app.delete("/api/super-admin/affiliate-transactions/:id", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const pool = getPool();
+    const { id } = req.params;
+
+    // Get transaction details before deletion
+    const transaction = await pool.query(
+      "SELECT store_id, platform_commission, store_commission FROM affiliate_transactions WHERE id = $1",
+      [id]
+    );
+
+    if (transaction.rows.length === 0) {
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+
+    const tx = transaction.rows[0];
+
+    // Delete transaction
+    await pool.query("DELETE FROM affiliate_transactions WHERE id = $1", [id]);
+
+    // Update vendor store earnings
+    if (tx.store_id) {
+      await pool.query(`
+        UPDATE vendor_stores
+        SET platform_earnings = GREATEST(0, platform_earnings - $1),
+            store_earnings = GREATEST(0, store_earnings - $2),
+            updated_at = NOW()
+        WHERE id = $3
+      `, [tx.platform_commission || 0, tx.store_commission || 0, tx.store_id]);
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("[Super Admin] Error deleting transaction:", error);
+    res.status(500).json({ error: "Failed to delete transaction" });
+  }
+});
+
+// Delete vendor store
+app.delete("/api/super-admin/vendor-stores/:id", authMiddleware, platformSettingsEditor, async (req, res) => {
+  try {
+    const pool = getPool();
+    const { id } = req.params;
+
+    await pool.query("DELETE FROM vendor_stores WHERE id = $1", [id]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("[Super Admin] Error deleting vendor store:", error);
+    res.status(500).json({ error: "Failed to delete vendor store" });
+  }
+});
+
 // Vendor Store Management
 app.get("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor, async (_req, res) => {
   try {
-    const stores = await db.prepare(`
-      SELECT vs.*, u.name as owner_name, u.email as owner_email,
+    const pool = getPool();
+    const stores = await pool.query(`
+      SELECT vs.*,
+             u.name as owner_name,
+             u.email as owner_email,
              (SELECT COUNT(*) FROM affiliate_transactions WHERE store_id = vs.id) as transaction_count,
              (SELECT COALESCE(SUM(store_commission), 0) FROM affiliate_transactions WHERE store_id = vs.id AND status = 'paid') as total_earned
       FROM vendor_stores vs
-      JOIN users u ON vs.user_id = u.id
+      LEFT JOIN users u ON vs.user_id = u.id
       ORDER BY vs.created_at DESC
-    `).all();
+    `).then(r => r.rows);
     res.json(stores);
   } catch (error) {
     console.error("[Super Admin] Error fetching vendor stores:", error);
@@ -2037,14 +2257,15 @@ app.get("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor
 
 app.post("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
-    const { user_id, store_name, store_url, commission_rate } = req.body;
-    const referral_code = genReferralCode();
-    const id = randomUUID();
+    const pool = getPool();
+    const { user_id, store_name, store_url, commission_rate, commission_type, commission_fixed_amount, per_unit_commission, delivery_hub_store_id } = req.body;
+    const referral_code = `REF-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
+    const id = `vs-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
-    await db.prepare(`
-      INSERT INTO vendor_stores (id, user_id, store_name, store_url, referral_code, commission_rate, is_active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
-    `).run(id, user_id, store_name, store_url, commission_rate);
+    await pool.query(`
+      INSERT INTO vendor_stores (id, user_id, store_name, store_url, referral_code, commission_rate, commission_type, commission_fixed_amount, per_unit_commission, delivery_hub_store_id, is_active, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, NOW(), NOW())
+    `, [id, user_id, store_name, store_url, referral_code, commission_rate || 10.0, commission_type || 'percentage', commission_fixed_amount || 0, per_unit_commission || 0, delivery_hub_store_id || null]);
 
     res.json({ id, referral_code });
   } catch (error) {
@@ -2055,19 +2276,24 @@ app.post("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEdito
 
 app.put("/api/super-admin/vendor-stores/:id/commission", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
+    const pool = getPool();
     const { id } = req.params;
-    const { commission_rate } = req.body;
+    const { commission_rate, commission_type, commission_fixed_amount, per_unit_commission } = req.body;
 
-    await db.prepare(`
+    await pool.query(`
       UPDATE vendor_stores
-      SET commission_rate = ?, updated_at = NOW()
-      WHERE id = ?
-    `).run(commission_rate, id);
+      SET commission_rate = COALESCE($1, commission_rate),
+          commission_type = COALESCE($2, commission_type),
+          commission_fixed_amount = COALESCE($3, commission_fixed_amount),
+          per_unit_commission = COALESCE($4, per_unit_commission),
+          updated_at = NOW()
+      WHERE id = $5
+    `, [commission_rate, commission_type, commission_fixed_amount, per_unit_commission, id]);
 
-    res.json({ message: "Commission rate updated successfully" });
+    res.json({ success: true });
   } catch (error) {
-    console.error("[Super Admin] Error updating commission rate:", error);
-    res.status(500).json({ error: "Failed to update commission rate" });
+    console.error("[Super Admin] Error updating vendor store commission:", error);
+    res.status(500).json({ error: "Failed to update commission" });
   }
 });
 
@@ -2984,6 +3210,36 @@ app.post(
       return;
     }
     await db.prepare("DELETE FROM devices WHERE user_id = ?").run(targetUserId);
+    res.json({ ok: true });
+  }
+);
+
+app.delete(
+  "/api/admin/users/:targetUserId",
+  authMiddleware,
+  superAdminOnly,
+  async (req, res) => {
+    const adminId = (req as express.Request & { userId: string }).userId;
+    const targetUserId = paramString(req.params.targetUserId);
+    if (targetUserId === adminId) {
+      res.status(400).json({ error: "cannot_delete_self" });
+      return;
+    }
+    const target = await db.prepare("SELECT id, role FROM users WHERE id = ?").get(targetUserId) as
+      | { id: string; role: string }
+      | undefined;
+    if (!target) {
+      res.status(404).json({ error: "user_not_found" });
+      return;
+    }
+    if (target.role === "superadmin") {
+      res.status(400).json({ error: "cannot_delete_superadmin" });
+      return;
+    }
+    // Delete user and all related data
+    await db.prepare("DELETE FROM devices WHERE user_id = ?").run(targetUserId);
+    await db.prepare("DELETE FROM subscriptions WHERE user_id = ?").run(targetUserId);
+    await db.prepare("DELETE FROM users WHERE id = ?").run(targetUserId);
     res.json({ ok: true });
   }
 );
@@ -6623,6 +6879,142 @@ registerDeliveryHubRoutes(app, authMiddleware);
 registerPosAgentRoutes(app, authMiddleware);
 app.use("/api/gps", gpsRoutes);
 app.use("/api/cloudinary", cloudinaryRouter);
+app.use("/api/inventory", inventoryRoutes);
+
+// ============================================================
+// ADVANCED INVENTORY MIGRATION
+// ============================================================
+async function migrateAdvancedInventory() {
+  try {
+    console.log("[Migration] Creating Advanced Inventory tables...");
+    const pool = getPool();
+    
+    // Create inventory_units table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS inventory_units (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        code TEXT UNIQUE NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT NOT NULL,
+        name_fr TEXT NOT NULL,
+        name_es TEXT NOT NULL,
+        base_unit_id TEXT,
+        conversion_factor DOUBLE PRECISION DEFAULT 1.0,
+        tenant_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    
+    // Create inventory_ingredients table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS inventory_ingredients (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        barcode TEXT UNIQUE,
+        unit_id TEXT NOT NULL,
+        current_stock DOUBLE PRECISION NOT NULL DEFAULT 0,
+        min_stock_threshold DOUBLE PRECISION DEFAULT 0,
+        max_stock_threshold DOUBLE PRECISION,
+        cost_per_unit DOUBLE PRECISION NOT NULL DEFAULT 0,
+        supplier TEXT,
+        location TEXT,
+        category TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    
+    // Create inventory_recipes table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS inventory_recipes (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        description TEXT,
+        serves INTEGER DEFAULT 1,
+        total_cost DOUBLE PRECISION DEFAULT 0,
+        preparation_time INTEGER,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    
+    // Create inventory_recipe_items table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS inventory_recipe_items (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        recipe_id TEXT NOT NULL,
+        ingredient_id TEXT NOT NULL,
+        quantity DOUBLE PRECISION NOT NULL,
+        unit_id TEXT NOT NULL,
+        optional INTEGER DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    
+    // Create inventory_stock_movements table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS inventory_stock_movements (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id TEXT NOT NULL,
+        ingredient_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL,
+        quantity DOUBLE PRECISION NOT NULL,
+        unit_id TEXT NOT NULL,
+        reference_type TEXT,
+        reference_id TEXT,
+        reason TEXT,
+        previous_stock DOUBLE PRECISION,
+        new_stock DOUBLE PRECISION,
+        performed_by TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    
+    // Create inventory_stock_alerts table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS inventory_stock_alerts (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id TEXT NOT NULL,
+        ingredient_id TEXT NOT NULL,
+        alert_type TEXT NOT NULL,
+        current_stock DOUBLE PRECISION,
+        threshold DOUBLE PRECISION,
+        is_resolved INTEGER DEFAULT 0,
+        resolved_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    
+    // Insert default units
+    const existingUnits = await pool.query("SELECT COUNT(*) as count FROM inventory_units");
+    if (parseInt(existingUnits.rows[0].count) === 0) {
+      await pool.query(`
+        INSERT INTO inventory_units (code, name_ar, name_en, name_fr, name_es, tenant_id) VALUES
+        ('unit', 'وحدة', 'Unit', 'Unité', 'Unidad', 'default'),
+        ('kg', 'كيلوجرام', 'Kilogram', 'Kilogramme', 'Kilogramo', 'default'),
+        ('g', 'غرام', 'Gram', 'Gramme', 'Gramo', 'default'),
+        ('L', 'لتر', 'Liter', 'Litre', 'Litro', 'default'),
+        ('ml', 'مليلتر', 'Milliliter', 'Millilitre', 'Mililitro', 'default'),
+        ('lb', 'رطل', 'Pound', 'Livre', 'Libra', 'default'),
+        ('oz', 'أونصة', 'Ounce', 'Once', 'Onza', 'default')
+      `);
+    }
+    
+    console.log("[Migration] Advanced Inventory tables created successfully");
+  } catch (error: any) {
+    if (error.message.includes('already exists')) {
+      console.log("[Migration] Advanced Inventory tables already exist");
+    } else {
+      console.error("[Migration] Error creating Advanced Inventory tables:", error);
+    }
+  }
+}
 
 // Initialize contracts tables and register routes
 initContractsTables().catch(err => console.error("[Server] Failed to initialize contracts tables:", err));
@@ -7414,7 +7806,10 @@ const PORT = Number(process.env.PORT ?? 4000);
     await migrateInventoryUpdatedAt();
     await migrateAutoRealEstateDateFields();
     await migrateGpsAndRelatedTables();
+    await migrateDeliveryHubOrderFields();
+    await initializeLoyaltyPoints();
     await initializeSupabaseStorage(); // Initialize Supabase Storage bucket
+    await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
 
     // Always listen on PORT for all platforms (Render, Vercel, local)
     app.listen(PORT, () => {

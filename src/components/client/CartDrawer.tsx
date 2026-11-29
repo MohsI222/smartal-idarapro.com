@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/deliveryHub/types";
+import { useI18n } from "@/i18n/I18nProvider";
 
 export type CartEntry = { product: Product; quantity: number };
 
@@ -21,6 +22,7 @@ export function CartDrawer({
   onRemove: (productId: string) => void;
   onCheckout: () => void;
 }) {
+  const { t } = useI18n();
   const total = entries.reduce((sum, e) => sum + e.product.price * e.quantity, 0);
 
   return (
@@ -28,11 +30,11 @@ export function CartDrawer({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShoppingCart className="h-5 w-5" /> سلة الطلب
+            <ShoppingCart className="h-5 w-5" /> {t("cart.title")}
           </DialogTitle>
         </DialogHeader>
         {entries.length === 0 ? (
-          <p className="py-8 text-center text-slate-400">السلة فارغة — أضف منتجاً لتبدأ الطلب.</p>
+          <p className="py-8 text-center text-slate-400">{t("cart.empty")}</p>
         ) : (
           <div className="space-y-3 max-h-[50vh] overflow-y-auto">
             {entries.map(({ product, quantity }) => (
@@ -59,11 +61,11 @@ export function CartDrawer({
           </div>
         )}
         <div className="flex items-center justify-between border-t border-slate-800 pt-4">
-          <span className="text-slate-400">الإجمالي</span>
+          <span className="text-slate-400">{t("cart.total")}</span>
           <span className="text-xl font-bold text-white">{total.toFixed(2)} DH</span>
         </div>
         <Button size="lg" className="w-full" disabled={entries.length === 0} onClick={onCheckout}>
-          متابعة الطلب ⚡
+          {t("cart.checkout")}
         </Button>
       </DialogContent>
     </Dialog>

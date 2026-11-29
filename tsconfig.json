@@ -25,5 +25,8 @@
     "ignoreDeprecations": "6.0"
   },
   "include": ["server"],
-  "exclude": ["node_modules", "dist", "src", "api"]
+  "exclude": ["node_modules", "dist", "api"],
+  "ts-node": {
+    "esm": true
+  }
 }

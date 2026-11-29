@@ -4,7 +4,7 @@ import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Loader2, Send, CheckCircle2, ArrowRight } from "lucide-react";
+import { Loader2, Send, CheckCircle2, ArrowRight, Printer } from "lucide-react";
 import {
   fetchOrderById,
   fetchOrderMessages,
@@ -12,17 +12,34 @@ import {
   pollOrder,
   pollOrderMessages,
 } from "@/lib/deliveryHub/api";
-import { ORDER_STATUS_FLOW, ORDER_STATUS_LABELS, type Order, type OrderMessage } from "@/lib/deliveryHub/types";
+import { ORDER_STATUS_FLOW, type Order, type OrderStatus, type OrderMessage } from "@/lib/deliveryHub/types";
+import { useI18n } from "@/i18n/I18nProvider";
+import { InvoiceModal } from "@/components/client/InvoiceModal";
+import type { CartEntry } from "@/components/client/CartDrawer";
+import type { Store } from "@/lib/deliveryHub/types";
 
 export function OrderStatus() {
   const { orderId } = useParams<{ orderId: string }>();
+  const { t } = useI18n();
   const [order, setOrder] = useState<Order | null>(null);
   const [messages, setMessages] = useState<OrderMessage[]>([]);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [showInvoice, setShowInvoice] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const getStatusLabel = (status: OrderStatus): string => {
+    switch (status) {
+      case "pending": return t("orders.status.pending");
+      case "preparing": return t("orders.status.preparing");
+      case "delivering": return t("orders.status.delivering");
+      case "completed": return t("orders.status.completed");
+      case "cancelled": return t("orders.status.cancelled");
+      default: return status;
+    }
+  };
 
   useEffect(() => {
     if (!orderId) return;
@@ -109,11 +126,11 @@ export function OrderStatus() {
         <div className="flex items-center justify-between mb-4">
           <Link to={order.store_slug ? `/m/${order.store_slug}` : "/"} className="flex items-center gap-2 text-orange-500 hover:text-orange-400 transition-colors font-medium">
             <ArrowRight className="h-5 w-5" />
-            <span className="text-sm">العودة للمتجر</span>
+            <span className="text-sm">{t("orderStatus.backToStore")}</span>
           </Link>
           <div className="text-center space-y-1">
-            <h1 className="text-2xl font-bold">تتبع طلبك</h1>
-            <p className="text-sm text-slate-500">رقم الطلب: {order.id.slice(0, 8)}</p>
+            <h1 className="text-2xl font-bold">{t("orderStatus.title")}</h1>
+            <p className="text-sm text-slate-500">{t("orderStatus.orderNumber")}: {order.id.slice(0, 8)}</p>
           </div>
           <div className="w-24" /> {/* Spacer for centering */}
         </div>
@@ -121,7 +138,7 @@ export function OrderStatus() {
         {/* Progress bar */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
           {order.status === "cancelled" ? (
-            <p className="text-center text-red-400 font-semibold">تم إلغاء هذا الطلب</p>
+            <p className="text-center text-red-400 font-semibold">{t("orderStatus.cancelled")}</p>
           ) : (
             <div className="flex items-center justify-between">
               {ORDER_STATUS_FLOW.map((status, idx) => (
@@ -134,7 +151,7 @@ export function OrderStatus() {
                     {idx <= currentIdx ? <CheckCircle2 className="h-5 w-5" /> : idx + 1}
                   </div>
                   <span className={`text-[11px] text-center ${idx <= currentIdx ? "text-white" : "text-slate-600"}`}>
-                    {ORDER_STATUS_LABELS[status]}
+                    {getStatusLabel(status)}
                   </span>
                   {idx < ORDER_STATUS_FLOW.length - 1 && (
                     <div
@@ -150,29 +167,40 @@ export function OrderStatus() {
 
         {/* Order details */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-2">
-          <p className="font-semibold">تفاصيل الطلب</p>
+          <div className="flex items-center justify-between mb-3">
+            <p className="font-semibold">{t("orderStatus.orderDetails")}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowInvoice(true)}
+              className="text-xs h-8"
+            >
+              <Printer className="h-3 w-3 mr-1" />
+              {t("invoice.print")}
+            </Button>
+          </div>
           <ul className="space-y-1 text-sm text-slate-400">
             {(order.order_items ?? []).map((it) => (
               <li key={it.id} className="flex justify-between">
                 <span>
-                  {it.product_name} × {it.quantity}
+                  {it.title || it.product_name} × {it.quantity}
                 </span>
-                <span>{(it.unit_price * it.quantity).toFixed(2)} DH</span>
+                <span>{((it.price || it.unit_price || 0) * it.quantity).toFixed(2)} DH</span>
               </li>
             ))}
           </ul>
           <div className="flex justify-between border-t border-slate-800 pt-2 font-bold">
-            <span>الإجمالي</span>
+            <span>{t("orderStatus.total")}</span>
             <span>{(order.total_amount || 0).toFixed(2)} DH</span>
           </div>
         </div>
 
         {/* Chat */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-          <p className="font-semibold">محادثة مع المتجر</p>
+          <p className="font-semibold">{t("orderStatus.chat")}</p>
           <div className="max-h-60 space-y-2 overflow-y-auto rounded-xl bg-slate-950/50 p-3">
             {messages.length === 0 ? (
-              <p className="text-center text-sm text-slate-600 py-6">لا توجد رسائل بعد</p>
+              <p className="text-center text-sm text-slate-600 py-6">{t("orderStatus.noMessages")}</p>
             ) : (
               messages.map((m) => (
                 <div
@@ -196,7 +224,7 @@ export function OrderStatus() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleSend();
               }}
-              placeholder="اكتب رسالة للمتجر..."
+              placeholder={t("orderStatus.placeholder")}
             />
             <Button onClick={handleSend} disabled={sending}>
               <Send className="h-4 w-4" />
@@ -204,6 +232,55 @@ export function OrderStatus() {
           </div>
         </div>
       </div>
+
+      {/* Invoice Modal */}
+      {order && (
+        <InvoiceModal
+          open={showInvoice}
+          onOpenChange={setShowInvoice}
+          store={{
+            id: order.store_id,
+            name: order.store_name || "Store",
+            phone: order.store_phone || "",
+            address: order.store_address || "",
+            logo_url: order.store_logo_url || undefined,
+            slug: order.store_slug || "",
+            tagline: "",
+            banner_url: "",
+            promo_video_url: "",
+            theme: "neon-modern",
+            whatsapp: "",
+            facebook_url: "",
+            instagram_url: "",
+            tiktok_url: "",
+            youtube_url: "",
+            twitter_url: "",
+            domain: "",
+            created_at: "",
+            updated_at: "",
+          }}
+          entries={(order.order_items ?? []).map((it) => ({
+            product: {
+              id: it.product_id || it.id,
+              title: it.title || it.product_name || "",
+              price: it.price || it.unit_price || 0,
+              description: "",
+              category: "",
+              image_url: "",
+              available: true,
+              store_id: order.store_id,
+              created_at: "",
+              updated_at: "",
+            },
+            quantity: it.quantity,
+          }))}
+          customerName={order.customer_name || ""}
+          customerPhone={order.customer_phone || ""}
+          orderId={order.id}
+          customerType={order.customer_type === "waiter" || order.customer_type === "orders.customer.waiter" ? "waiter" : "customer"}
+          phoneType={order.phone_type === "table" || order.phone_type === "orders.phone.table" ? "table" : "phone"}
+        />
+      )}
     </div>
   );
 }

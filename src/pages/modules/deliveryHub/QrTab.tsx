@@ -6,8 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Copy, Printer, Download } from "lucide-react";
 import type { Store } from "@/lib/deliveryHub/types";
+import { useI18n } from "@/i18n/I18nProvider";
 
 export function QrTab({ store }: { store: Store }) {
+  const { t } = useI18n();
   const [qrDataUrl, setQrDataUrl] = useState("");
   const printRef = useRef<HTMLDivElement>(null);
   const storeUrl = `${window.location.origin}/m/${store.slug}`;
@@ -18,17 +20,17 @@ export function QrTab({ store }: { store: Store }) {
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
-      .catch(() => toast.error("تعذر توليد رمز QR"));
+      .catch(() => toast.error(t("qr.error.generate")));
     return () => {
       cancelled = true;
     };
-  }, [storeUrl]);
+  }, [storeUrl, t]);
 
   function handleCopyLink() {
     navigator.clipboard
       .writeText(storeUrl)
-      .then(() => toast.success("تم نسخ رابط المتجر ✅"))
-      .catch(() => toast.error("تعذر نسخ الرابط"));
+      .then(() => toast.success(t("qr.success.copied")))
+      .catch(() => toast.error(t("qr.error.copy")));
   }
 
   function handleDownloadQr() {
@@ -47,20 +49,20 @@ export function QrTab({ store }: { store: Store }) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>رمز QR لمتجرك</CardTitle>
+          <CardTitle>{t("qr.title")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-4">
           {qrDataUrl && <img src={qrDataUrl} alt="QR" className="h-56 w-56 rounded-xl border border-slate-800 bg-white p-2" />}
           <p className="text-sm text-slate-400 break-all text-center">{storeUrl}</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="outline" onClick={handleCopyLink}>
-              <Copy className="h-4 w-4" /> نسخ رابط المتجر
+              <Copy className="h-4 w-4" /> {t("qr.copyLink")}
             </Button>
             <Button variant="outline" onClick={handleDownloadQr}>
-              <Download className="h-4 w-4" /> تحميل رمز QR
+              <Download className="h-4 w-4" /> {t("qr.downloadQr")}
             </Button>
             <Button onClick={handlePrintFlyer}>
-              <Printer className="h-4 w-4" /> تحميل ملصق المحل للطباعة (A4/A5)
+              <Printer className="h-4 w-4" /> {t("qr.printFlyer")}
             </Button>
           </div>
         </CardContent>
@@ -90,7 +92,7 @@ export function QrTab({ store }: { store: Store }) {
           {store.tagline && <p style={{ fontSize: "16pt", color: "#334155", margin: 0 }}>{store.tagline}</p>}
           {qrDataUrl && <img src={qrDataUrl} alt="QR" style={{ width: 320, height: 320 }} />}
           <p style={{ fontSize: "20pt", fontWeight: 800, color: "#ea580c", margin: 0 }}>
-            سكانـي واطلب أونلاين 📱
+            {t("qr.flyerText")}
           </p>
           <p style={{ fontSize: "12pt", color: "#64748b" }}>{storeUrl}</p>
         </div>

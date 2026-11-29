@@ -218,6 +218,8 @@ export type NewOrderInput = {
   notes?: string;
   lat?: number | null;
   lng?: number | null;
+  customer_type?: "customer" | "waiter";
+  phone_type?: "phone" | "table";
   items: { product_id: string | null; title: string; price: number; quantity: number }[];
 };
 
@@ -309,7 +311,7 @@ export function pollStoreOrders(
   return () => clearInterval(interval);
 }
 
-export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 30000): () => void {
+export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 5000): () => void {
   let lastStatus: string | null = null;
   
   const interval = setInterval(async () => {
@@ -327,7 +329,7 @@ export function pollOrder(orderId: string, onUpdate: (order: Order) => void, int
   return () => clearInterval(interval);
 }
 
-export function pollOrderMessages(orderId: string, onInsert: (message: OrderMessage) => void, intervalMs: number = 30000): () => void {
+export function pollOrderMessages(orderId: string, onInsert: (message: OrderMessage) => void, intervalMs: number = 5000): () => void {
   let lastMessages: OrderMessage[] = [];
   
   const interval = setInterval(async () => {
@@ -367,8 +369,8 @@ export async function getStockAlerts(storeId: string): Promise<StockAlert[]> {
     
     const alerts = products
       .map((p) => {
-        const quantity = p.stock_quantity ?? 0;
-        const threshold = p.low_stock_threshold ?? 5;
+        const quantity = Number(p.stock_quantity) ?? 0;
+        const threshold = Number(p.low_stock_threshold) ?? 5;
         const status: "low" | "out" | "ok" = quantity === 0 ? "out" : quantity <= threshold ? "low" : "ok";
         
         return {

@@ -87,19 +87,19 @@ export function CatalogTab({
     
     // Frontend validation before submission
     if (name.trim().length > 500) {
-      toast.error("اسم المتجر طويل جداً (الحد الأقصى 500 حرف)");
+      toast.error(t("catalog.error.nameTooLong"));
       return;
     }
     if (tagline.trim().length > 1000) {
-      toast.error("الشعار طويل جداً (الحد الأقصى 1000 حرف)");
+      toast.error(t("catalog.error.taglineTooLong"));
       return;
     }
     if (phone.trim().length > 50) {
-      toast.error("رقم الهاتف طويل جداً (الحد الأقصى 50 حرف)");
+      toast.error(t("catalog.error.phoneTooLong"));
       return;
     }
     if (whatsapp.trim().length > 50) {
-      toast.error("رقم الواتساب طويل جداً (الحد الأقصى 50 حرف)");
+      toast.error(t("catalog.error.whatsappTooLong"));
       return;
     }
     
@@ -121,9 +121,9 @@ export function CatalogTab({
         theme,
       });
       onStoreChange(updated);
-      toast.success("تم حفظ صفحة الهبوط بنجاح ✅");
+      toast.success(t("catalog.saveSuccess"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر الحفظ");
+      toast.error(err instanceof Error ? err.message : t("catalog.saveError"));
     } finally {
       setSaving(false);
     }
@@ -144,9 +144,9 @@ export function CatalogTab({
     try {
       await deleteProduct(token, id);
       onProductsChange(products.filter((p) => p.id !== id));
-      toast.success("تم حذف المنتج");
+      toast.success(t("catalog.deleteSuccess"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر الحذف");
+      toast.error(err instanceof Error ? err.message : t("catalog.deleteError"));
     } finally {
       setConfirmDeleteId(null);
     }
@@ -167,7 +167,7 @@ export function CatalogTab({
       URL.revokeObjectURL(url);
       toast.success(t("deliveryHub.exportSuccess"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر التصدير");
+      toast.error(err instanceof Error ? err.message : t("catalog.exportError"));
     } finally {
       setExporting(false);
     }
@@ -188,7 +188,7 @@ export function CatalogTab({
       URL.revokeObjectURL(url);
       toast.success(t("deliveryHub.exportSuccess"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر التصدير");
+      toast.error(err instanceof Error ? err.message : t("catalog.exportError"));
     } finally {
       setExporting(false);
     }
@@ -254,32 +254,32 @@ export function CatalogTab({
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>الهيدر والصفحة الرئيسية</CardTitle>
+          <CardTitle>{t("catalog.header")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="grid gap-2">
-            <Label>اسم المتجر</Label>
+            <Label>{t("catalog.storeName")}</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="grid gap-2">
-            <Label>الشعار / Tagline</Label>
+            <Label>{t("catalog.tagline")}</Label>
             <Input value={tagline} onChange={(e) => setTagline(e.target.value)} />
           </div>
           <MediaUploadField
-            label="شعار المتجر"
+            label={t("catalog.logo")}
             kind="image"
             value={logoUrl}
             onChange={setLogoUrl}
           />
           <MediaUploadField
-            label="صورة البانر"
+            label={t("catalog.banner")}
             kind="image"
             value={bannerUrl}
             onChange={setBannerUrl}
           />
           <div className="md:col-span-2">
             <MediaUploadField
-              label="فيديو ترويجي (رابط YouTube/MP4 أو رفع ملف)"
+              label={t("catalog.promoVideo")}
               kind="video"
               value={promoVideoUrl}
               onChange={setPromoVideoUrl}
@@ -294,67 +294,67 @@ export function CatalogTab({
                 className="mt-2 w-full gap-2"
               >
                 <Trash2 className="size-4" />
-                حذف الفيديو الترويجي
+                {t("catalog.deleteVideo")}
               </Button>
             )}
           </div>
           <div className="grid gap-2">
-            <Label>رقم الهاتف</Label>
+            <Label>{t("catalog.phone")}</Label>
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="06XXXXXXXX" />
           </div>
           <div className="grid gap-2">
-            <Label>رقم الواتساب</Label>
+            <Label>{t("catalog.whatsapp")}</Label>
             <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="2126XXXXXXXX" />
           </div>
           <div className="grid gap-2">
-            <Label>رابط فيسبوك</Label>
+            <Label>{t("catalog.facebook")}</Label>
             <Input value={facebookUrl} onChange={(e) => setFacebookUrl(e.target.value)} placeholder="https://facebook.com/..." />
           </div>
           <div className="grid gap-2">
-            <Label>رابط إنستغرام</Label>
+            <Label>{t("catalog.instagram")}</Label>
             <Input value={instagramUrl} onChange={(e) => setInstagramUrl(e.target.value)} placeholder="https://instagram.com/..." />
           </div>
           <div className="grid gap-2">
-            <Label>رابط تيك توك</Label>
+            <Label>{t("catalog.tiktok")}</Label>
             <Input value={tiktokUrl} onChange={(e) => setTiktokUrl(e.target.value)} placeholder="https://tiktok.com/..." />
           </div>
           <div className="grid gap-2">
-            <Label>رابط يوتيوب</Label>
+            <Label>{t("catalog.youtube")}</Label>
             <Input value={youtubeUrl} onChange={(e) => setYoutubeUrl(e.target.value)} placeholder="https://youtube.com/..." />
           </div>
           <div className="grid gap-2 md:col-span-2">
-            <Label>الدومين المخصص (Custom Domain)</Label>
-            <Input value={customDomain} onChange={(e) => setCustomDomain(e.target.value)} placeholder="example.com (بدون http:// أو www)" />
-            <p className="text-xs text-slate-500">أدخل الدومين الخاص بك (مثال: mystore.com). يجب أن تشير سجلات DNS إلى هذا السيرفر.</p>
+            <Label>{t("catalog.domain")}</Label>
+            <Input value={customDomain} onChange={(e) => setCustomDomain(e.target.value)} placeholder={t("catalog.domainPlaceholder")} />
+            <p className="text-xs text-slate-500">{t("catalog.domainHelp")}</p>
           </div>
           <div className="grid gap-2 md:col-span-2">
-            <Label>ألوان العلامة التجارية</Label>
+            <Label>{t("catalog.theme")}</Label>
             <div className="flex flex-wrap gap-2">
-              {STORE_THEMES.map((t) => (
+              {STORE_THEMES.map((th) => (
                 <button
-                  key={t.id}
+                  key={th.id}
                   type="button"
-                  onClick={() => setTheme(t.id)}
+                  onClick={() => setTheme(th.id)}
                   className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
-                    theme === t.id ? "border-orange-500 bg-orange-500/10" : "border-slate-700"
+                    theme === th.id ? "border-orange-500 bg-orange-500/10" : "border-slate-700"
                   }`}
                 >
                   <span
                     className="h-4 w-4 rounded-full"
-                    style={{ background: `linear-gradient(135deg, ${t.from}, ${t.to})` }}
+                    style={{ background: `linear-gradient(135deg, ${th.from}, ${th.to})` }}
                   />
-                  {t.labelAr}
+                  {t(`catalog.theme.${th.id}`)}
                 </button>
               ))}
             </div>
           </div>
           <div className="md:col-span-2 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
-              <Eye className="h-4 w-4" /> معاينة صفحة الهبوط
+              <Eye className="h-4 w-4" /> {t("catalog.preview")}
             </Button>
             <Button onClick={handleSaveLanding} disabled={saving}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              حفظ التغييرات
+              {t("catalog.save")}
             </Button>
           </div>
         </CardContent>
@@ -362,7 +362,7 @@ export function CatalogTab({
 
       <Card>
         <CardHeader className="flex-row items-center justify-between">
-          <CardTitle>المنتجات ({products.length})</CardTitle>
+          <CardTitle>{t("catalog.products")} ({products.length})</CardTitle>
           <div className="flex gap-2">
             <input
               ref={fileInputRef}
@@ -380,11 +380,11 @@ export function CatalogTab({
             />
             <Button size="sm" variant="outline" onClick={handleExportToExcel} disabled={exporting}>
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              تصدير Excel
+              {t("catalog.exportExcel")}
             </Button>
             <Button size="sm" variant="outline" onClick={handleExportToPDF} disabled={exporting}>
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              تصدير PDF
+              {t("catalog.exportPdf")}
             </Button>
             <Button
               size="sm"
@@ -393,13 +393,13 @@ export function CatalogTab({
                 setProductModalOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" /> إضافة منتج
+              <Plus className="h-4 w-4" /> {t("catalog.addProduct")}
             </Button>
           </div>
         </CardHeader>
         <CardContent>
           {products.length === 0 ? (
-            <p className="text-center text-slate-500 py-10">لا توجد منتجات بعد — أضف أول منتج للمتجر.</p>
+            <p className="text-center text-slate-500 py-10">{t("catalog.noProducts")}</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {products.map((product) => (
@@ -432,7 +432,7 @@ export function CatalogTab({
                     <div className="flex items-center justify-between">
                       <p className="font-semibold text-white truncate">{product.title}</p>
                       <Badge variant={product.in_stock ? "success" : "destructive"}>
-                        {product.in_stock ? "متوفر" : "غير متوفر"}
+                        {product.in_stock ? t("catalog.available") : t("catalog.notAvailable")}
                       </Badge>
                     </div>
                     <p className="text-xs text-slate-500">{product.category}</p>
@@ -446,26 +446,26 @@ export function CatalogTab({
                       )}
                     </div>
                     <div className="flex items-center justify-between text-xs text-slate-400">
-                      <span>المخزون: {product.stock_quantity}</span>
+                      <span>{t("catalog.stock")}: {product.stock_quantity}</span>
                       {product.stock_quantity === 0 ? (
                         <span className="text-red-500 flex items-center gap-1 font-semibold">
                           <AlertTriangle className="h-3 w-3" />
-                          نفذ
+                          {t("catalog.outOfStock")}
                         </span>
                       ) : product.stock_quantity <= product.low_stock_threshold ? (
                         <span className="text-amber-400 flex items-center gap-1">
                           <AlertTriangle className="h-3 w-3" />
-                          منخفض
+                          {t("catalog.lowStock")}
                         </span>
                       ) : (
                         <span className="text-emerald-400 flex items-center gap-1">
-                          متوفر
+                          {t("catalog.inStock")}
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-2 pt-2">
                       <Button size="sm" variant="outline" onClick={() => handleToggleStock(product)}>
-                        {product.in_stock ? "إخفاء" : "إظهار"}
+                        {product.in_stock ? t("catalog.hide") : t("catalog.show")}
                       </Button>
                       <Button
                         size="sm"
@@ -504,15 +504,15 @@ export function CatalogTab({
       <Dialog open={!!confirmDeleteId} onOpenChange={(open) => !open && setConfirmDeleteId(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>تأكيد الحذف</DialogTitle>
+            <DialogTitle>{t("catalog.confirmDelete")}</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-slate-400">هل أنت متأكد من حذف هذا المنتج؟ لا يمكن التراجع عن هذا الإجراء.</p>
+          <p className="text-sm text-slate-400">{t("catalog.confirmDeleteMessage")}</p>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setConfirmDeleteId(null)}>
-              إلغاء
+              {t("catalog.cancel")}
             </Button>
             <Button variant="destructive" onClick={() => confirmDeleteId && handleDelete(confirmDeleteId)}>
-              حذف نهائياً
+              {t("catalog.deleteConfirm")}
             </Button>
           </div>
         </DialogContent>
@@ -522,7 +522,7 @@ export function CatalogTab({
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle className="flex items-center justify-between">
-              <span>معاينة صفحة الهبوط</span>
+              <span>{t("catalog.previewTitle")}</span>
               <div className="flex gap-1">
                 <Button
                   size="sm"
@@ -544,7 +544,7 @@ export function CatalogTab({
           <div className="flex justify-center bg-slate-950 rounded-xl p-4">
             <iframe
               src={previewUrl}
-              title="معاينة المتجر"
+              title={t("catalog.previewIframe")}
               className={`rounded-xl border border-slate-800 bg-white ${
                 previewMode === "mobile" ? "w-[380px] h-[70vh]" : "w-full h-[70vh]"
               }`}

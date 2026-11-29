@@ -11,11 +11,13 @@ import {
   GraduationCap,
   LayoutDashboard,
   MapPin,
+  Plus,
   Radar,
   RefreshCw,
   Scale,
   ShieldCheck,
   Store,
+  Trash2,
   TrendingUp,
   Users,
   type LucideIcon,
@@ -157,7 +159,7 @@ type AnalyticsData = {
   pendingCommissions: number;
   salesByStore: {
     store_name: string;
-    email: string;
+    user_id: string;
     sales_count: number;
     total_revenue: number;
   }[];
@@ -181,6 +183,11 @@ type VendorStore = {
   store_url: string;
   referral_code: string;
   commission_rate: number;
+  commission_type?: string;
+  commission_fixed_amount?: number;
+  per_unit_commission?: number;
+  platform_earnings?: number;
+  store_earnings?: number;
   is_active: number;
   created_at: string;
   owner_name: string;
@@ -212,6 +219,16 @@ export function SuperAdminDashboard() {
   const [adsenseCode, setAdsenseCode] = useState("");
   const [editingCommissionStore, setEditingCommissionStore] = useState<VendorStore | null>(null);
   const [newCommissionRate, setNewCommissionRate] = useState("");
+  const [newCommissionType, setNewCommissionType] = useState("percentage");
+  const [newCommissionFixedAmount, setNewCommissionFixedAmount] = useState("");
+  const [newPerUnitCommission, setNewPerUnitCommission] = useState("");
+  const [showAddVendorDialog, setShowAddVendorDialog] = useState(false);
+  const [newVendorUserId, setNewVendorUserId] = useState("");
+  const [newVendorStoreName, setNewVendorStoreName] = useState("");
+  const [newVendorCommissionType, setNewVendorCommissionType] = useState("percentage");
+  const [newVendorDeliveryHubStoreId, setNewVendorDeliveryHubStoreId] = useState("");
+  const [analyticsPeriod, setAnalyticsPeriod] = useState("all");
+  const [showDeleteCommissionsDialog, setShowDeleteCommissionsDialog] = useState(false);
   const tabsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
@@ -229,7 +246,7 @@ export function SuperAdminDashboard() {
         api<{ messages: SupportInboxRow[] }>("/admin/support/inbox", { token }).catch(() => ({
           messages: [],
         })),
-        api<AnalyticsData>("/api/super-admin/analytics", { token }).catch(() => null),
+        api<AnalyticsData>(`/api/super-admin/analytics?period=${analyticsPeriod}`, { token }).catch(() => null),
         api<VendorStore[]>("/api/super-admin/vendor-stores", { token }).catch(() => []),
         api<{ ads_enabled: boolean; adsense_code: string }>("/api/super-admin/ads-settings", { token }).catch(() => ({ ads_enabled: false, adsense_code: '' })),
       ]);
@@ -250,7 +267,7 @@ export function SuperAdminDashboard() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, analyticsPeriod]);
 
   const approve = async (id: string) => {
     if (!token) return;
@@ -328,14 +345,79 @@ export function SuperAdminDashboard() {
   };
 
   const updateCommissionRate = async (storeId: string) => {
-    if (!token || !newCommissionRate) return;
+    if (!token) return;
     await api(`/api/super-admin/vendor-stores/${storeId}/commission`, {
       method: "PUT",
       token,
-      body: JSON.stringify({ commission_rate: parseFloat(newCommissionRate) }),
+      body: JSON.stringify({
+        commission_rate: newCommissionRate ? parseFloat(newCommissionRate) : undefined,
+        commission_type: newCommissionType,
+        commission_fixed_amount: newCommissionFixedAmount ? parseFloat(newCommissionFixedAmount) : undefined,
+        per_unit_commission: newPerUnitCommission ? parseFloat(newPerUnitCommission) : undefined,
+      }),
     });
     setEditingCommissionStore(null);
     setNewCommissionRate("");
+    setNewCommissionType("percentage");
+    setNewCommissionFixedAmount("");
+    setNewPerUnitCommission("");
+    await load();
+  };
+
+  const createVendorStore = async () => {
+    if (!token || !newVendorUserId || !newVendorStoreName) return;
+    await api("/api/super-admin/vendor-stores", {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        user_id: newVendorUserId,
+        store_name: newVendorStoreName,
+        commission_rate: 10.0,
+        commission_type: newVendorCommissionType,
+        delivery_hub_store_id: newVendorDeliveryHubStoreId,
+      }),
+    });
+    setShowAddVendorDialog(false);
+    setNewVendorUserId("");
+    setNewVendorStoreName("");
+    setNewVendorCommissionType("percentage");
+    setNewVendorDeliveryHubStoreId("");
+    await load();
+  };
+
+  const deleteCommissions = async (period: string) => {
+    if (!token) return;
+    await api(`/api/super-admin/commissions/delete?period=${period}`, {
+      method: "DELETE",
+      token,
+    });
+    await load();
+  };
+
+  const deleteTransaction = async (transactionId: string) => {
+    if (!token) return;
+    await api(`/api/super-admin/affiliate-transactions/${transactionId}`, {
+      method: "DELETE",
+      token,
+    });
+    await load();
+  };
+
+  const deleteVendorStore = async (storeId: string) => {
+    if (!token) return;
+    await api(`/api/super-admin/vendor-stores/${storeId}`, {
+      method: "DELETE",
+      token,
+    });
+    await load();
+  };
+
+  const deleteUser = async (userId: string) => {
+    if (!token) return;
+    await api(`/admin/users/${userId}`, {
+      method: "DELETE",
+      token,
+    });
     await load();
   };
 
@@ -575,7 +657,7 @@ export function SuperAdminDashboard() {
         <div ref={tabsAnchorRef} />
         <Tabs
           value={mainTab}
-          onValueChange={(v) => {
+          onValueChange={(v: string) => {
             setMainTab(v);
             if (v === "users") setSidebarActive("users");
             else if (v === "subs") setSidebarActive("subs");
@@ -705,7 +787,7 @@ export function SuperAdminDashboard() {
                         const lastActive = u.last_active_at ? new Date(u.last_active_at).toLocaleString() : 'Never';
                         
                         // Determine account type
-                        const isTrial = u.trial_ends_at && new Date(u.trial_ends_at) > new Date();
+                        const isTrial = (u as any).trial_ends_at && new Date((u as any).trial_ends_at) > new Date();
                         const accountType = isTrial ? 'Trial' : 'Paid';
                         const accountTypeColor = isTrial ? 'text-amber-400' : 'text-emerald-400';
                         
@@ -730,9 +812,9 @@ export function SuperAdminDashboard() {
                               <Badge className={`border-2 ${isTrial ? 'border-amber-500/50 bg-amber-950/40 text-amber-300' : 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300'}`}>
                                 {accountType}
                               </Badge>
-                              {isTrial && u.trial_ends_at && (
+                              {isTrial && (u as any).trial_ends_at && (
                                 <div className="text-xs text-slate-500 mt-1">
-                                  Ends: {new Date(u.trial_ends_at).toLocaleDateString()}
+                                  Ends: {new Date((u as any).trial_ends_at).toLocaleDateString()}
                                 </div>
                               )}
                             </td>
@@ -795,13 +877,26 @@ export function SuperAdminDashboard() {
                             </td>
                             <td className="py-2 align-top">
                               {u.role !== "superadmin" && (
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onClick={() => void resetDevices(u.id)}
-                                >
-                                  {t("admin.resetDevices")}
-                                </Button>
+                                <div className="flex gap-1">
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => void resetDevices(u.id)}
+                                  >
+                                    {t("admin.resetDevices")}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => {
+                                      if (confirm('Are you sure you want to delete this user? This cannot be undone.')) {
+                                        deleteUser(u.id);
+                                      }
+                                    }}
+                                  >
+                                    Delete
+                                  </Button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -913,7 +1008,7 @@ export function SuperAdminDashboard() {
                 <div className="bg-gradient-to-br from-purple-600 to-purple-800 p-6 rounded-2xl shadow-lg">
                   <div className="flex items-center gap-3 mb-2">
                     <Users className="text-white/80" size={24} />
-                    <p className="text-white/80 text-sm font-medium">Total Users</p>
+                    <p className="text-white/80 text-sm font-medium">Total Users / إجمالي المستخدمين</p>
                   </div>
                   <p dir="ltr" className="text-3xl font-bold text-white">
                     {analyticsData?.totalUsers ?? 0}
@@ -922,7 +1017,7 @@ export function SuperAdminDashboard() {
                 <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 p-6 rounded-2xl shadow-lg">
                   <div className="flex items-center gap-3 mb-2">
                     <Store className="text-white/80" size={24} />
-                    <p className="text-white/80 text-sm font-medium">Active Stores</p>
+                    <p className="text-white/80 text-sm font-medium">Active Stores / المتاجر النشطة</p>
                   </div>
                   <p dir="ltr" className="text-3xl font-bold text-white">
                     {analyticsData?.activeStores ?? 0}
@@ -931,7 +1026,7 @@ export function SuperAdminDashboard() {
                 <div className="bg-gradient-to-br from-blue-600 to-blue-800 p-6 rounded-2xl shadow-lg">
                   <div className="flex items-center gap-3 mb-2">
                     <DollarSign className="text-white/80" size={24} />
-                    <p className="text-white/80 text-sm font-medium">Total Sales</p>
+                    <p className="text-white/80 text-sm font-medium">Total Sales / إجمالي المبيعات</p>
                   </div>
                   <p dir="ltr" className="text-3xl font-bold text-white">
                     {formatNumber(analyticsData?.totalSales ?? 0, { maximumFractionDigits: 0 })}
@@ -940,12 +1035,44 @@ export function SuperAdminDashboard() {
                 <div className="bg-gradient-to-br from-amber-600 to-amber-800 p-6 rounded-2xl shadow-lg">
                   <div className="flex items-center gap-3 mb-2">
                     <TrendingUp className="text-white/80" size={24} />
-                    <p className="text-white/80 text-sm font-medium">Pending Commissions</p>
+                    <p className="text-white/80 text-sm font-medium">Pending Commissions / العمولات المعلقة</p>
                   </div>
                   <p dir="ltr" className="text-3xl font-bold text-white">
                     {formatNumber(analyticsData?.pendingCommissions ?? 0, { maximumFractionDigits: 0 })}
                   </p>
                 </div>
+              </div>
+
+              {/* Period Filter & Delete Commissions */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <select
+                    className="rounded border border-slate-700 bg-black/40 px-3 py-2 text-sm text-white"
+                    value={analyticsPeriod}
+                    onChange={(e) => {
+                      setAnalyticsPeriod(e.target.value);
+                      load();
+                    }}
+                  >
+                    <option value="all">All Time / كل الوقت</option>
+                    <option value="today">Today / اليوم</option>
+                    <option value="week">This Week / هذا الأسبوع</option>
+                    <option value="month">This Month / هذا الشهر</option>
+                  </select>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-red-500/50 hover:bg-red-500/10 text-red-400"
+                  onClick={() => {
+                    if (confirm('Are you sure you want to delete commissions for this period? This cannot be undone. / هل أنت متأكد أنك تريد حذف العمولات لهذه الفترة؟ لا يمكن التراجع عن هذا الإجراء.')) {
+                      deleteCommissions(analyticsPeriod);
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete Commissions / حذف العمولات
+                </Button>
               </div>
 
               {/* Top Stores by Revenue */}
@@ -959,7 +1086,7 @@ export function SuperAdminDashboard() {
                     <div className="space-y-3">
                       {analyticsData.salesByStore.map((store, idx) => (
                         <div
-                          key={store.email}
+                          key={store.user_id || idx}
                           className="flex items-center justify-between p-4 bg-black/40 rounded-xl border border-slate-700/50"
                         >
                           <div className="flex items-center gap-3">
@@ -967,8 +1094,8 @@ export function SuperAdminDashboard() {
                               {idx + 1}
                             </div>
                             <div>
-                              <p className="font-semibold text-white">{store.store_name || store.email}</p>
-                              <p className="text-xs text-slate-500">{store.email}</p>
+                              <p className="font-semibold text-white">{store.store_name}</p>
+                              <p className="text-xs text-slate-500">ID: {store.user_id?.slice(0, 8)}...</p>
                             </div>
                           </div>
                           <div className="text-right">
@@ -989,10 +1116,25 @@ export function SuperAdminDashboard() {
               {/* Recent Affiliate Transactions */}
               <Card className="bg-[#121214] border border-cyan-500/25">
                 <CardContent className="p-6">
-                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                    <DollarSign className="text-cyan-400" size={20} />
-                    Recent Affiliate Transactions
-                  </h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <DollarSign className="text-cyan-400" size={20} />
+                      Recent Affiliate Transactions
+                    </h3>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-red-500/50 hover:bg-red-500/10 text-red-400"
+                      onClick={() => {
+                        if (confirm('Are you sure you want to delete ALL transactions? This cannot be undone.')) {
+                          deleteCommissions('all');
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete All
+                    </Button>
+                  </div>
                   {analyticsData?.recentTransactions && analyticsData.recentTransactions.length > 0 ? (
                     <div className="space-y-3 max-h-[400px] overflow-y-auto">
                       {analyticsData.recentTransactions.map((tx) => (
@@ -1019,7 +1161,22 @@ export function SuperAdminDashboard() {
                             <p className="text-xs text-slate-500">
                               Comm: {formatNumber(tx.commission_amount, { maximumFractionDigits: 0 })}
                             </p>
+                            <p className="text-xs text-slate-400">
+                              {new Date(tx.created_at).toLocaleDateString('ar-MA')} {new Date(tx.created_at).toLocaleTimeString('ar-MA')}
+                            </p>
                           </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-red-500/50 hover:bg-red-500/10 text-red-400"
+                            onClick={() => {
+                              if (confirm('Are you sure you want to delete this transaction? / هل أنت متأكد أنك تريد حذف هذه المعاملة؟')) {
+                                deleteTransaction(tx.id);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -1032,10 +1189,20 @@ export function SuperAdminDashboard() {
               {/* Vendor Stores Management */}
               <Card className="bg-[#121214] border border-pink-500/25">
                 <CardContent className="p-6">
-                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                    <Store className="text-pink-400" size={20} />
-                    Vendor Stores
-                  </h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <Store className="text-pink-400" size={20} />
+                      Vendor Stores
+                    </h3>
+                    <Button
+                      size="sm"
+                      className="bg-pink-500 hover:bg-pink-600"
+                      onClick={() => setShowAddVendorDialog(true)}
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add Vendor Store
+                    </Button>
+                  </div>
                   {vendorStores.length > 0 ? (
                     <div className="space-y-3 max-h-[400px] overflow-y-auto">
                       {vendorStores.map((store) => (
@@ -1049,56 +1216,124 @@ export function SuperAdminDashboard() {
                             }`} />
                             <div>
                               <p className="font-semibold text-white">{store.store_name}</p>
-                              <p className="text-xs text-slate-500">{store.owner_email}</p>
+                              <p className="text-xs text-slate-500">
+                                {store.owner_name ? `${store.owner_name} - ${store.owner_email}` : `User ID: ${store.user_id?.slice(0, 8)}...`}
+                              </p>
                               <p className="text-xs text-purple-400">Code: {store.referral_code}</p>
                             </div>
                           </div>
                           <div className="text-right">
                             {editingCommissionStore?.id === store.id ? (
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="number"
-                                  step="0.1"
-                                  min="0"
-                                  max="100"
-                                  className="w-20 rounded border border-slate-700 bg-black/40 px-2 py-1 text-sm text-white"
-                                  defaultValue={store.commission_rate}
-                                  onChange={(e) => setNewCommissionRate(e.target.value)}
-                                />
-                                <Button
-                                  size="sm"
-                                  className="bg-emerald-500 hover:bg-emerald-600"
-                                  onClick={() => void updateCommissionRate(store.id)}
+                              <div className="space-y-2">
+                                <select
+                                  className="w-full rounded border border-slate-700 bg-black/40 px-2 py-1 text-sm text-white"
+                                  value={newCommissionType}
+                                  onChange={(e) => setNewCommissionType(e.target.value)}
                                 >
-                                  Save
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => {
-                                    setEditingCommissionStore(null);
-                                    setNewCommissionRate("");
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
+                                  <option value="percentage">Percentage (%)</option>
+                                  <option value="fixed_per_sale">Fixed per sale</option>
+                                  <option value="fixed_per_unit">Fixed per unit</option>
+                                  <option value="exempt">Exempt (0 commission)</option>
+                                </select>
+                                {newCommissionType === "percentage" && (
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    min="0"
+                                    max="100"
+                                    placeholder="Rate %"
+                                    className="w-full rounded border border-slate-700 bg-black/40 px-2 py-1 text-sm text-white"
+                                    defaultValue={store.commission_rate}
+                                    onChange={(e) => setNewCommissionRate(e.target.value)}
+                                  />
+                                )}
+                                {newCommissionType === "fixed_per_sale" && (
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder="Fixed amount (DH)"
+                                    className="w-full rounded border border-slate-700 bg-black/40 px-2 py-1 text-sm text-white"
+                                    defaultValue={store.commission_fixed_amount}
+                                    onChange={(e) => setNewCommissionFixedAmount(e.target.value)}
+                                  />
+                                )}
+                                {newCommissionType === "fixed_per_unit" && (
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder="Per unit (DH)"
+                                    className="w-full rounded border border-slate-700 bg-black/40 px-2 py-1 text-sm text-white"
+                                    defaultValue={store.per_unit_commission}
+                                    onChange={(e) => setNewPerUnitCommission(e.target.value)}
+                                  />
+                                )}
+                                <div className="flex gap-2">
+                                  <Button
+                                    size="sm"
+                                    className="bg-emerald-500 hover:bg-emerald-600"
+                                    onClick={() => void updateCommissionRate(store.id)}
+                                  >
+                                    Save
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setEditingCommissionStore(null);
+                                      setNewCommissionRate("");
+                                      setNewCommissionType("percentage");
+                                      setNewCommissionFixedAmount("");
+                                      setNewPerUnitCommission("");
+                                    }}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
                               </div>
                             ) : (
                               <>
                                 <p dir="ltr" className="font-bold text-pink-400">
-                                  {store.commission_rate}%
+                                  {store.commission_type === 'percentage' ? `${store.commission_rate}%` :
+                                   store.commission_type === 'fixed_per_sale' ? `${formatNumber(store.commission_fixed_amount || 0)} DH/sale` :
+                                   store.commission_type === 'fixed_per_unit' ? `${formatNumber(store.per_unit_commission || 0)} DH/unit` :
+                                   'Exempt'}
                                 </p>
                                 <p className="text-xs text-slate-500">
-                                  Earned: {formatNumber(store.total_earned, { maximumFractionDigits: 0 })}
+                                  Platform: {formatNumber(store.platform_earnings || 0, { maximumFractionDigits: 0 })}
                                 </p>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="mt-2 border-pink-500/50 hover:bg-pink-500/10"
-                                  onClick={() => setEditingCommissionStore(store)}
-                                >
-                                  Edit %
-                                </Button>
+                                <p className="text-xs text-emerald-400">
+                                  Store: {formatNumber(store.store_earnings || 0, { maximumFractionDigits: 0 })}
+                                </p>
+                                <div className="flex gap-2 mt-2">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="border-pink-500/50 hover:bg-pink-500/10"
+                                    onClick={() => {
+                                      setEditingCommissionStore(store);
+                                      setNewCommissionType(store.commission_type || 'percentage');
+                                      setNewCommissionRate(String(store.commission_rate || ''));
+                                      setNewCommissionFixedAmount(String(store.commission_fixed_amount || ''));
+                                      setNewPerUnitCommission(String(store.per_unit_commission || ''));
+                                    }}
+                                  >
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="border-red-500/50 hover:bg-red-500/10 text-red-400"
+                                    onClick={() => {
+                                      if (confirm('Are you sure you want to delete this vendor store?')) {
+                                        deleteVendorStore(store.id);
+                                      }
+                                    }}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </div>
                               </>
                             )}
                           </div>
@@ -1110,6 +1345,77 @@ export function SuperAdminDashboard() {
                   )}
                 </CardContent>
               </Card>
+
+              {/* Add Vendor Store Dialog */}
+              <Dialog open={showAddVendorDialog} onOpenChange={setShowAddVendorDialog}>
+                <DialogContent className="bg-[#121214] border border-pink-500/25 text-white max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>Add New Vendor Store</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-sm text-slate-400 mb-2 block">Select User</label>
+                      <select
+                        className="w-full rounded border border-slate-700 bg-black/40 px-3 py-2 text-white"
+                        value={newVendorUserId}
+                        onChange={(e) => setNewVendorUserId(e.target.value)}
+                      >
+                        <option value="">Select a user / اختر مستخدم...</option>
+                        {adminUsers
+                          .filter(u => u.role !== 'superadmin')
+                          .map(u => (
+                            <option key={u.id} value={u.id}>
+                              {u.name} - {u.email}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-sm text-slate-400 mb-2 block">Store Name</label>
+                      <input
+                        type="text"
+                        className="w-full rounded border border-slate-700 bg-black/40 px-3 py-2 text-white"
+                        placeholder="Enter store name..."
+                        value={newVendorStoreName}
+                        onChange={(e) => setNewVendorStoreName(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm text-slate-400 mb-2 block">Commission Type</label>
+                      <select
+                        className="w-full rounded border border-slate-700 bg-black/40 px-3 py-2 text-white"
+                        value={newVendorCommissionType}
+                        onChange={(e) => setNewVendorCommissionType(e.target.value)}
+                      >
+                        <option value="percentage">Percentage (%)</option>
+                        <option value="fixed_per_sale">Fixed per sale</option>
+                        <option value="fixed_per_unit">Fixed per unit</option>
+                        <option value="exempt">Exempt</option>
+                      </select>
+                    </div>
+                    <div className="flex gap-2 justify-end pt-4">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setShowAddVendorDialog(false);
+                          setNewVendorUserId("");
+                          setNewVendorStoreName("");
+                          setNewVendorCommissionType("percentage");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        className="bg-pink-500 hover:bg-pink-600"
+                        onClick={createVendorStore}
+                        disabled={!newVendorUserId || !newVendorStoreName}
+                      >
+                        Create Store
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
 
               {/* Ads Control Section */}
               <Card className="bg-[#121214] border border-orange-500/25">

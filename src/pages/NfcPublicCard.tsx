@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { QrCode, Phone, MessageCircle, Globe, Linkedin, Facebook, Instagram, Mail, Share2, Download, User, Building2, Briefcase } from "lucide-react";
+import { QrCode, Phone, MessageCircle, Globe, Linkedin, Facebook, Instagram, Mail, Share2, Download, User, Building2, Briefcase, Printer, Youtube, FileText, Award } from "lucide-react";
 import { api } from "@/lib/api";
 
 type NfcCard = {
@@ -17,9 +17,52 @@ type NfcCard = {
   instagram?: string;
   facebook?: string;
   linkedin?: string;
+  tiktok?: string;
+  snapchat?: string;
+  twitter?: string;
+  youtube?: string;
+  custom_link_1_name?: string;
+  custom_link_1_url?: string;
+  custom_link_2_name?: string;
+  custom_link_2_url?: string;
+  cv_url?: string;
+  certificates_url?: string;
   logo_url?: string;
   profile_image_url?: string;
+  qr_code_url?: string;
   is_active: number;
+};
+
+// Helper function to normalize URLs
+const normalizeUrl = (url: string | undefined, defaultProtocol = "https://"): string => {
+  if (!url) return "";
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  return `${defaultProtocol}${url}`;
+};
+
+// Helper function to normalize social media URLs
+const normalizeSocialUrl = (username: string | undefined, platform: string): string => {
+  if (!username) return "";
+  if (username.startsWith("http://") || username.startsWith("https://")) return username;
+
+  switch (platform) {
+    case "linkedin":
+      return `https://linkedin.com/in/${username}`;
+    case "facebook":
+      return `https://facebook.com/${username}`;
+    case "instagram":
+      return `https://instagram.com/${username}`;
+    case "tiktok":
+      return `https://tiktok.com/@${username}`;
+    case "snapchat":
+      return `https://snapchat.com/add/${username}`;
+    case "twitter":
+      return `https://twitter.com/${username}`;
+    case "youtube":
+      return `https://youtube.com/@${username}`;
+    default:
+      return normalizeUrl(username);
+  }
 };
 
 export function NfcPublicCard() {
@@ -36,9 +79,12 @@ export function NfcPublicCard() {
     try {
       const res = await api<{ card: NfcCard }>(`/api/nfc/public/card/${username}`);
       setCard(res.card);
-      // Generate QR code URL
+      // Use custom QR code if available, otherwise generate one
       if (res.card) {
-        setQrCode(`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.href)}`);
+        const customQr = res.card.qr_code_url;
+        const generatedQr = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.href)}`;
+        const finalQr = customQr || generatedQr;
+        setQrCode(finalQr);
       }
     } catch (error) {
       console.error("[NFC] Error loading card:", error);
@@ -76,7 +122,7 @@ export function NfcPublicCard() {
       card.company_name ? `ORG:${card.company_name}` : "",
       card.whatsapp ? `TEL:${card.whatsapp}` : "",
       card.email ? `EMAIL:${card.email}` : "",
-      card.website ? `URL:${card.website}` : "",
+      card.website ? `URL:${normalizeUrl(card.website)}` : "",
       "END:VCARD",
     ].filter(Boolean).join("\n");
 
@@ -134,6 +180,10 @@ export function NfcPublicCard() {
             <Button variant="outline" size="sm" onClick={handleSaveContact} disabled={!card}>
               <Download className="size-4 mr-2" />
               Save Contact
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!card}>
+              <Printer className="size-4 mr-2" />
+              Print
             </Button>
           </div>
         </div>
@@ -241,7 +291,7 @@ export function NfcPublicCard() {
                     className="w-full bg-white/10 hover:bg-white/20 justify-start"
                     asChild
                   >
-                    <a href={card.website} target="_blank" rel="noopener noreferrer">
+                    <a href={normalizeUrl(card.website)} target="_blank" rel="noopener noreferrer">
                       <Globe className="size-5 mr-3" />
                       Website
                     </a>
@@ -252,7 +302,7 @@ export function NfcPublicCard() {
                     className="w-full bg-blue-600 hover:bg-blue-700 justify-start"
                     asChild
                   >
-                    <a href={card.linkedin} target="_blank" rel="noopener noreferrer">
+                    <a href={normalizeSocialUrl(card.linkedin, "linkedin")} target="_blank" rel="noopener noreferrer">
                       <Linkedin className="size-5 mr-3" />
                       LinkedIn
                     </a>
@@ -263,7 +313,7 @@ export function NfcPublicCard() {
                     className="w-full bg-blue-500 hover:bg-blue-600 justify-start"
                     asChild
                   >
-                    <a href={card.facebook} target="_blank" rel="noopener noreferrer">
+                    <a href={normalizeSocialUrl(card.facebook, "facebook")} target="_blank" rel="noopener noreferrer">
                       <Facebook className="size-5 mr-3" />
                       Facebook
                     </a>
@@ -274,22 +324,127 @@ export function NfcPublicCard() {
                     className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 justify-start"
                     asChild
                   >
-                    <a href={card.instagram} target="_blank" rel="noopener noreferrer">
+                    <a href={normalizeSocialUrl(card.instagram, "instagram")} target="_blank" rel="noopener noreferrer">
                       <Instagram className="size-5 mr-3" />
                       Instagram
+                    </a>
+                  </Button>
+                )}
+                {card.tiktok && (
+                  <Button
+                    className="w-full bg-black hover:bg-gray-900 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeSocialUrl(card.tiktok, "tiktok")} target="_blank" rel="noopener noreferrer">
+                      <span className="text-xl mr-3">🎵</span>
+                      TikTok
+                    </a>
+                  </Button>
+                )}
+                {card.snapchat && (
+                  <Button
+                    className="w-full bg-yellow-400 hover:bg-yellow-500 text-black justify-start"
+                    asChild
+                  >
+                    <a href={normalizeSocialUrl(card.snapchat, "snapchat")} target="_blank" rel="noopener noreferrer">
+                      <span className="text-xl mr-3">👻</span>
+                      Snapchat
+                    </a>
+                  </Button>
+                )}
+                {card.twitter && (
+                  <Button
+                    className="w-full bg-black hover:bg-gray-900 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeSocialUrl(card.twitter, "twitter")} target="_blank" rel="noopener noreferrer">
+                      <span className="text-xl mr-3">𝕏</span>
+                      Twitter (X)
+                    </a>
+                  </Button>
+                )}
+                {card.youtube && (
+                  <Button
+                    className="w-full bg-red-600 hover:bg-red-700 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeSocialUrl(card.youtube, "youtube")} target="_blank" rel="noopener noreferrer">
+                      <Youtube className="size-5 mr-3" />
+                      YouTube
+                    </a>
+                  </Button>
+                )}
+                {card.custom_link_1_name && card.custom_link_1_url && (
+                  <Button
+                    className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeUrl(card.custom_link_1_url)} target="_blank" rel="noopener noreferrer">
+                      <Globe className="size-5 mr-3" />
+                      {card.custom_link_1_name}
+                    </a>
+                  </Button>
+                )}
+                {card.custom_link_2_name && card.custom_link_2_url && (
+                  <Button
+                    className="w-full bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeUrl(card.custom_link_2_url)} target="_blank" rel="noopener noreferrer">
+                      <Globe className="size-5 mr-3" />
+                      {card.custom_link_2_name}
+                    </a>
+                  </Button>
+                )}
+                {card.cv_url && (
+                  <Button
+                    className="w-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeUrl(card.cv_url)} target="_blank" rel="noopener noreferrer">
+                      <FileText className="size-5 mr-3" />
+                      CV / Resume
+                    </a>
+                  </Button>
+                )}
+                {card.certificates_url && (
+                  <Button
+                    className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 justify-start"
+                    asChild
+                  >
+                    <a href={normalizeUrl(card.certificates_url)} target="_blank" rel="noopener noreferrer">
+                      <Award className="size-5 mr-3" />
+                      Certificates
                     </a>
                   </Button>
                 )}
               </CardContent>
             </Card>
 
-            {/* QR Code */}
+            {/* Store QR Code */}
+            {card?.qr_code_url && (
+              <Card className="bg-white/10 backdrop-blur-md border border-white/20 mb-4">
+                <CardContent className="p-6 text-center">
+                  <h3 className="font-bold text-lg mb-4">Store QR Code</h3>
+                  <img
+                    src={`${card.qr_code_url}?t=${Date.now()}`}
+                    alt="Store QR Code"
+                    className="w-48 h-48 mx-auto bg-white rounded-lg p-2"
+                  />
+                  <p className="text-sm text-white/70 mt-4">
+                    Scan this QR code to visit store
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Contact QR Code */}
             <Card className="bg-white/10 backdrop-blur-md border border-white/20">
               <CardContent className="p-6 text-center">
                 <h3 className="font-bold text-lg mb-4">Scan to Save</h3>
                 {qrCode && (
                   <img
-                    src={qrCode}
+                    src={`${qrCode}?t=${Date.now()}`}
                     alt="QR Code"
                     className="w-48 h-48 mx-auto bg-white rounded-lg p-2"
                   />
@@ -320,6 +475,57 @@ export function NfcPublicCard() {
           <p>Powered by Smart Al-Idara Pro</p>
         </div>
       </div>
+
+      {/* Print Styles */}
+      <style>{`
+        @media print {
+          body {
+            background: white !important;
+            color: black !important;
+          }
+          .min-h-screen {
+            background: white !important;
+          }
+          .bg-gradient-to-br {
+            background: white !important;
+          }
+          .bg-black\\/20 {
+            background: white !important;
+            border: 1px solid #ccc !important;
+          }
+          .bg-white\\/10 {
+            background: white !important;
+            border: 1px solid #ccc !important;
+          }
+          .bg-white\\/20 {
+            background: white !important;
+          }
+          .text-white {
+            color: black !important;
+          }
+          .text-white\\/70 {
+            color: #666 !important;
+          }
+          .text-white\\/60 {
+            color: #666 !important;
+          }
+          .border-white\\/10 {
+            border-color: #ccc !important;
+          }
+          .border-white\\/20 {
+            border-color: #ccc !important;
+          }
+          .border-white\\/30 {
+            border-color: #ccc !important;
+          }
+          button {
+            display: none !important;
+          }
+          @page {
+            margin: 1cm;
+          }
+        }
+      `}</style>
     </div>
   );
 }

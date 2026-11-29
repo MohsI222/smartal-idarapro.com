@@ -517,22 +517,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return [...ALL_SAAS_MODULE_IDS];
     }
     const visaAdminOk = Boolean(user?.visa_unlock_approved);
+    
+    // Always include delivery_hub for all users (trial, new, subscribed)
+    const alwaysInclude = ["delivery_hub", "chat"];
+    
     if (trialActive) {
       const base = [...TRIAL_MODULE_IDS];
       return visaAdminOk ? [...base, "visa"] : base;
     }
-    // Regular users get all modules except visa (no subscription required)
+    // Regular users get all modules except visa (no subscription required) + delivery_hub
     if (!isApproved || !subscription?.modules) {
-      return visaAdminOk ? [...ALL_SAAS_MODULE_IDS.filter(m => m !== "visa"), "visa"] : ALL_SAAS_MODULE_IDS.filter(m => m !== "visa");
+      const allWithoutVisa = ALL_SAAS_MODULE_IDS.filter(m => m !== "visa");
+      const base = [...new Set([...allWithoutVisa, ...alwaysInclude])];
+      return visaAdminOk ? [...base, "visa"] : base;
     }
     try {
       const m = JSON.parse(subscription.modules) as string[];
       const list = Array.isArray(m) ? [...m] : [];
       const paid = subscription.status === "approved" && !subscriptionExpired;
       if (paid && !list.includes("chat")) list.push("chat");
+      // Ensure delivery_hub is always included
+      if (!list.includes("delivery_hub")) list.push("delivery_hub");
       return list;
     } catch {
-      return visaAdminOk ? ["visa"] : [];
+      return visaAdminOk ? [...alwaysInclude, "visa"] : alwaysInclude;
     }
   }, [isApproved, subscription, subscriptionExpired, user, trialActive, isAdmin]);
 

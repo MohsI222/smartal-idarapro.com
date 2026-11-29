@@ -1,6 +1,7 @@
 import type express from "express";
 import { randomUUID } from "node:crypto";
-import { db } from "./db.js";
+import { db, getPool } from "./db";
+import { verifyToken } from "./crypto.js";
 
 /**
  * مسارات قسم رادار الطلبات والتوصيل (Delivery Hub) على الخادم الموثوق.
@@ -193,7 +194,279 @@ async function ensureStoreForOwner(ownerId: string) {
   return promise;
 }
 
+// ============================================================
+// AUTOMATIC STOCK DEDUCTION FOR ORDERS
+// ============================================================
+async function deductStockForOrder(orderId: string, userId: string): Promise<void> {
+  try {
+    const pool = getPool();
+    console.log(`[deductStockForOrder] Starting deduction for order: ${orderId}, user: ${userId}`);
+
+    // Get order items
+    const orderItemsResult = await pool.query(
+      `SELECT product_id, quantity FROM public.delivery_hub_order_items WHERE order_id = $1`,
+      [orderId]
+    );
+
+    if (orderItemsResult.rows.length === 0) {
+      console.log(`[deductStockForOrder] No items found for order: ${orderId}`);
+      return;
+    }
+
+    console.log(`[deductStockForOrder] Found ${orderItemsResult.rows.length} items in order`);
+
+    // Process each item
+    for (const item of orderItemsResult.rows) {
+      console.log(`[deductStockForOrder] Processing item: product_id=${item.product_id}, quantity=${item.quantity}`);
+
+      // Get recipe for this product (using user_id as tenant_id for isolation)
+      const recipeResult = await pool.query(
+        `SELECT * FROM inventory_recipes
+         WHERE product_id = $1 AND tenant_id = $2 AND is_active = 1`,
+        [item.product_id, userId]
+      );
+
+      if (recipeResult.rows.length === 0) {
+        // No recipe found, skip this item
+        console.log(`[deductStockForOrder] No recipe found for product: ${item.product_id}`);
+        continue;
+      }
+
+      const recipe = recipeResult.rows[0];
+      console.log(`[deductStockForOrder] Found recipe: ${recipe.id}, name: ${recipe.name}`);
+
+      // Get recipe items
+      const recipeItemsResult = await pool.query(
+        `SELECT * FROM inventory_recipe_items WHERE recipe_id = $1`,
+        [recipe.id]
+      );
+
+      console.log(`[deductStockForOrder] Found ${recipeItemsResult.rows.length} recipe items`);
+
+      // Deduct stock for each ingredient
+      for (const recipeItem of recipeItemsResult.rows) {
+        const quantityToDeduct = recipeItem.quantity * item.quantity;
+        console.log(`[deductStockForOrder] Deducting ingredient: ${recipeItem.ingredient_id}, quantity: ${quantityToDeduct}`);
+
+        // Get current stock (using user_id as tenant_id for isolation)
+        const currentResult = await pool.query(
+          `SELECT * FROM inventory_ingredients WHERE id = $1 AND tenant_id = $2`,
+          [recipeItem.ingredient_id, userId]
+        );
+
+        if (currentResult.rows.length === 0) {
+          console.log(`[deductStockForOrder] Ingredient not found: ${recipeItem.ingredient_id}`);
+          continue;
+        }
+
+        const ingredient = currentResult.rows[0];
+        const newStock = ingredient.current_stock - quantityToDeduct;
+        console.log(`[deductStockForOrder] Stock change: ${ingredient.name} ${ingredient.current_stock} → ${newStock}`);
+
+        // Update stock
+        await pool.query(
+          `UPDATE inventory_ingredients
+           SET current_stock = $1
+           WHERE id = $2 AND tenant_id = $3`,
+          [newStock, recipeItem.ingredient_id, userId]
+        );
+
+        // Create stock movement
+        await pool.query(
+          `INSERT INTO inventory_stock_movements
+           (tenant_id, ingredient_id, movement_type, quantity, unit_id,
+            reference_type, reference_id, reason, previous_stock, new_stock, performed_by)
+           VALUES ($1, $2, 'deduction', $3, $4, 'order', $5, 'Order fulfillment', $6, $7, $8)`,
+          [
+            userId,
+            recipeItem.ingredient_id,
+            -quantityToDeduct,
+            recipeItem.unit_id,
+            orderId,
+            ingredient.current_stock,
+            newStock,
+            userId
+          ]
+        );
+        console.log(`[deductStockForOrder] Created stock movement for ${ingredient.name}`);
+
+        // Check for alerts
+        if (newStock <= ingredient.min_stock_threshold) {
+          // Check if alert already exists
+          const existingAlert = await pool.query(
+            `SELECT id FROM inventory_stock_alerts
+             WHERE tenant_id = $1 AND ingredient_id = $2 AND alert_type = $3
+             AND resolved_at IS NULL
+             LIMIT 1`,
+            [
+              userId,
+              recipeItem.ingredient_id,
+              newStock <= 0 ? "out_of_stock" : "low_stock"
+            ]
+          );
+
+          if (existingAlert.rows.length === 0) {
+            await pool.query(
+              `INSERT INTO inventory_stock_alerts
+               (tenant_id, ingredient_id, alert_type, current_stock, threshold)
+               VALUES ($1, $2, $3, $4, $5)`,
+              [
+                userId,
+                recipeItem.ingredient_id,
+                newStock <= 0 ? "out_of_stock" : "low_stock",
+                newStock,
+                ingredient.min_stock_threshold
+              ]
+            );
+            console.log(`[deductStockForOrder] Created alert for ingredient: ${ingredient.name} (${newStock})`);
+          }
+        }
+      }
+    }
+
+    console.log(`[deductStockForOrder] Stock deducted successfully for order: ${orderId}`);
+  } catch (error) {
+    console.error("[deductStockForOrder] Error:", error);
+    throw error;
+  }
+}
+
+async function calculateCommissionForOrder(orderId: string, userId: string): Promise<void> {
+  try {
+    const pool = getPool();
+
+    // Get order details
+    const orderResult = await pool.query(
+      `SELECT id, store_id, total FROM delivery_hub_orders WHERE id = $1`,
+      [orderId]
+    );
+
+    if (orderResult.rows.length === 0) {
+      console.log(`[calculateCommission] Order not found: ${orderId}`);
+      return;
+    }
+
+    const order = orderResult.rows[0];
+    const storeId = order.store_id;
+    const orderAmount = parseFloat(order.total);
+
+    // Get vendor store commission settings
+    const storeResult = await pool.query(
+      `SELECT id, user_id, commission_type, commission_rate, commission_fixed_amount, per_unit_commission
+       FROM vendor_stores
+       WHERE delivery_hub_store_id = $1`,
+      [storeId]
+    );
+
+    if (storeResult.rows.length === 0) {
+      console.log(`[calculateCommission] No vendor store found for delivery_hub_store: ${storeId}`);
+      return;
+    }
+
+    const store = storeResult.rows[0];
+    const { commission_type, commission_rate, commission_fixed_amount, per_unit_commission } = store;
+
+    let platformCommission = 0;
+    let storeCommission = orderAmount;
+
+    // Calculate commission based on type
+    switch (commission_type) {
+      case 'fixed_per_sale':
+        platformCommission = commission_fixed_amount || 0;
+        storeCommission = orderAmount - platformCommission;
+        break;
+      case 'fixed_per_unit':
+        // Get total quantity from order items
+        const quantityResult = await pool.query(
+          `SELECT COALESCE(SUM(quantity), 0) as total_quantity FROM delivery_hub_order_items WHERE order_id = $1`,
+          [orderId]
+        );
+        const totalQuantity = quantityResult.rows[0].total_quantity;
+        platformCommission = (per_unit_commission || 0) * totalQuantity;
+        storeCommission = orderAmount - platformCommission;
+        break;
+      case 'percentage':
+        platformCommission = orderAmount * ((commission_rate || 10) / 100);
+        storeCommission = orderAmount - platformCommission;
+        break;
+      case 'exempt':
+        platformCommission = 0;
+        storeCommission = orderAmount;
+        break;
+      default:
+        // Default to percentage
+        platformCommission = orderAmount * ((commission_rate || 10) / 100);
+        storeCommission = orderAmount - platformCommission;
+    }
+
+    // Create affiliate transaction record
+    const transactionId = `tx-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    await pool.query(
+      `INSERT INTO affiliate_transactions (id, store_id, transaction_type, amount, commission_amount, platform_commission, store_commission, status)
+       VALUES ($1, $2, 'sale', $3, $4, $5, $6, 'approved')`,
+      [transactionId, store.id, orderAmount, platformCommission, platformCommission, storeCommission]
+    );
+
+    // Update vendor store earnings
+    await pool.query(
+      `UPDATE vendor_stores
+       SET platform_earnings = platform_earnings + $1,
+           store_earnings = store_earnings + $2,
+           updated_at = NOW()
+       WHERE id = $3`,
+      [platformCommission, storeCommission, store.id]
+    );
+
+    console.log(`[calculateCommission] Commission calculated for order ${orderId}: platform=${platformCommission}, store=${storeCommission}`);
+  } catch (error) {
+    console.error("[calculateCommission] Error:", error);
+    throw error;
+  }
+}
+
 export function registerDeliveryHubRoutes(app: express.Application, authMiddleware: express.RequestHandler) {
+  // Get commission stats for store owner
+  app.get("/api/delivery-hub/commission-stats", authMiddleware, async (req, res) => {
+    try {
+      const userId = (req as Req).userId;
+      const pool = getPool();
+
+      const stats = await pool.query(`
+        SELECT
+          COALESCE(SUM(platform_commission), 0) as total_platform_earnings,
+          COALESCE(SUM(store_commission), 0) as total_store_earnings,
+          COUNT(*) as total_transactions
+        FROM affiliate_transactions
+        WHERE store_id IN (SELECT id FROM vendor_stores WHERE user_id = $1 AND is_active = true)
+      `, [userId]).then(r => r.rows[0]);
+
+      const recentTransactions = await pool.query(`
+        SELECT id, transaction_type, amount, commission_amount, platform_commission, store_commission, status, created_at
+        FROM affiliate_transactions
+        WHERE store_id IN (SELECT id FROM vendor_stores WHERE user_id = $1)
+        ORDER BY created_at DESC
+        LIMIT 10
+      `, [userId]).then(r => r.rows);
+
+      const vendorStore = await pool.query(`
+        SELECT commission_type, commission_rate, commission_fixed_amount, per_unit_commission,
+               platform_earnings, store_earnings
+        FROM vendor_stores
+        WHERE user_id = $1
+        LIMIT 1
+      `, [userId]).then(r => r.rows[0] || null);
+
+      res.json({
+        stats: stats || { total_platform_earnings: 0, total_store_earnings: 0, total_transactions: 0 },
+        recentTransactions: recentTransactions || [],
+        vendorStore: vendorStore || null
+      });
+    } catch (error) {
+      console.error("[delivery-hub/commission-stats] Error:", error);
+      res.status(500).json({ error: "Failed to fetch commission stats" });
+    }
+  });
+
   app.get("/api/delivery-hub/store", authMiddleware, async (req, res) => {
     try {
       const userId = (req as Req).userId;
@@ -504,6 +777,26 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(404).json({ error: "الطلب غير موجود أو لا تملكه" });
       return;
     }
+
+    // Auto-deduct stock when order is completed
+    if (status === "completed") {
+      console.log(`[DeliveryHub] Order ${orderId} marked as completed, deducting stock...`);
+      try {
+        await deductStockForOrder(orderId, userId);
+      } catch (error) {
+        console.error("[DeliveryHub] Error deducting stock for order:", error);
+        // Don't fail the order update if stock deduction fails
+      }
+
+      // Calculate and record commission for the platform
+      try {
+        await calculateCommissionForOrder(orderId, userId);
+      } catch (error) {
+        console.error("[DeliveryHub] Error calculating commission for order:", error);
+        // Don't fail the order update if commission calculation fails
+      }
+    }
+
     res.json({ ok: true });
   });
 

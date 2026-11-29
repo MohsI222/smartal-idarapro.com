@@ -15,6 +15,7 @@ import {
   Instagram,
   Youtube,
   Share2,
+  X,
 } from "lucide-react";
 import { fetchProducts, fetchProductsBySlug, fetchProductsFromBackend, fetchStoreBySlug, ensureStoreForUser } from "@/lib/deliveryHub/api";
 import { STORE_THEMES, type Product, type Store } from "@/lib/deliveryHub/types";
@@ -54,7 +55,7 @@ export function StoreFront() {
   const [store, setStore] = useState<Store | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<string>("الكل");
+  const [category, setCategory] = useState<string>(t("store.all") || "الكل");
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -182,24 +183,34 @@ export function StoreFront() {
       try {
         const customCategories = JSON.parse(store.categories);
         if (Array.isArray(customCategories) && customCategories.length > 0) {
-          return ["الكل", ...customCategories];
+          return [t("store.all") || "الكل", ...customCategories];
         }
       } catch (e) {
         console.error("[StoreFront] Error parsing custom categories:", e);
       }
     }
     // Fallback to auto-generated categories from products
-    const set = new Set(products.map((p) => p.category || "عام"));
-    return ["الكل", ...Array.from(set)];
-  }, [products, store]);
+    const set = new Set(products.map((p) => p.category || t("store.general") || "عام"));
+    return [t("store.all") || "الكل", ...Array.from(set)];
+  }, [products, store, t]);
+
+  // Helper to translate category names
+  const translateCategory = (category: string): string => {
+    if (category === t("store.all") || category === "الكل" || category === "All") return t("store.all");
+    if (category === t("store.general") || category === "عام" || category === "General") return t("store.general");
+    if (category === "أطباق رئيسية" || category === "Main dishes") return t("store.category.main");
+    if (category === "بيتزام" || category === "Breakfast") return t("store.category.breakfast");
+    if (category === "مشروبات" || category === "Drinks") return t("store.category.drinks");
+    return category; // Return custom categories as-is
+  };
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
-      const matchesCategory = category === "الكل" || (p.category || "عام") === category;
+      const matchesCategory = category === (t("store.all") || "الكل") || (p.category || t("store.general") || "عام") === category;
       const matchesSearch = !search.trim() || p.title.toLowerCase().includes(search.trim().toLowerCase());
       return matchesCategory && matchesSearch;
     });
-  }, [products, category, search]);
+  }, [products, category, search, t]);
 
   const theme = STORE_THEMES.find((t) => t.id === store?.theme) ?? STORE_THEMES[0];
 
@@ -271,19 +282,19 @@ export function StoreFront() {
           )}
           <h1 className="text-3xl font-extrabold">{store.name}</h1>
           {store.tagline && <p className="text-white/90">{store.tagline}</p>}
-          <Badge className="bg-emerald-500/90 text-white border-none">{t("store.openForOrders") || "مفتوح للطلبات الآن 🟢"}</Badge>
+          <Badge className="bg-emerald-500/90 text-white border-none">{t("store.openForOrders")}</Badge>
           {store.promo_video_url && (
             <div className="mx-auto mt-4 max-w-md overflow-hidden rounded-xl border border-white/20 aspect-video">
               {videoError ? (
                 <div className="h-full w-full flex flex-col items-center justify-center bg-black/50 p-4 text-center">
-                  <p className="text-sm text-white/90 mb-2">فشل تحميل الفيديو</p>
+                  <p className="text-sm text-white/90 mb-2">{t("store.videoError")}</p>
                   <a
                     href={isVideoSrc(store.promo_video_url) ? store.promo_video_url : `https://www.youtube.com/watch?v=${store.promo_video_url.match(/[\w-]{11}/)?.[0]}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-sm text-orange-400 hover:text-orange-300"
                   >
-                    مشاهدة الفيديو مباشرة
+                    {t("store.watchVideo")}
                   </a>
                 </div>
               ) : isVideoSrc(store.promo_video_url) ? (
@@ -319,7 +330,7 @@ export function StoreFront() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="ابحث عن منتج..."
+            placeholder={t("store.searchPlaceholder") || "ابحث عن منتج..."}
             className="pr-9"
           />
         </div>
@@ -332,7 +343,7 @@ export function StoreFront() {
                 category === c ? "border-orange-500 bg-orange-500/20 text-orange-300" : "border-slate-700 text-slate-400"
               }`}
             >
-              {c}
+              {translateCategory(c)}
             </button>
           ))}
         </div>
@@ -341,7 +352,7 @@ export function StoreFront() {
       {/* Products grid */}
       <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
         {filtered.length === 0 ? (
-          <p className="col-span-full py-16 text-center text-slate-500">لا توجد منتجات مطابقة</p>
+          <p className="col-span-full py-16 text-center text-slate-500">{t("store.noProducts")}</p>
         ) : (
           filtered.map((product) => (
             <div key={product.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden flex flex-col">
@@ -372,7 +383,7 @@ export function StoreFront() {
                 )}
                 {product.original_price != null && product.original_price > product.price && (
                   <span className="absolute right-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold">
-                    خصم مميز 🔥
+                    {t("store.discountBadge") || "خصم مميز 🔥"}
                   </span>
                 )}
               </div>
@@ -385,7 +396,7 @@ export function StoreFront() {
                   )}
                 </div>
                 <Button size="sm" className="mt-auto w-full" onClick={() => addToCart(product)}>
-                  أطلبه الآن ⚡
+                  {t("store.orderNow") || "أطلبه الآن ⚡"}
                 </Button>
               </div>
             </div>
@@ -421,7 +432,7 @@ export function StoreFront() {
         className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-orange-500 px-5 py-3 font-bold shadow-2xl"
       >
         <ShoppingCart className="h-5 w-5" />
-        السلة
+        {t("store.cart") || "السلة"}
         {cartCount > 0 && (
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs font-bold text-orange-600">
             {cartCount}
@@ -503,6 +514,19 @@ export function StoreFront() {
                 <Youtube className="h-5 w-5 transition-transform group-hover:scale-110" />
                 <span className="absolute -bottom-8 left-1/2 -translate-x-1/2 rounded bg-red-600 px-2 py-1 text-xs opacity-0 transition-opacity group-hover:opacity-100">
                   {t("store.footer.social.youtube")}
+                </span>
+              </a>
+            )}
+            {store.twitter_url && (
+              <a
+                href={store.twitter_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-black to-gray-800 text-white shadow-lg transition-all duration-300 hover:scale-110 hover:shadow-gray-500/50 hover:shadow-2xl"
+              >
+                <X className="h-5 w-5 transition-transform group-hover:scale-110" />
+                <span className="absolute -bottom-8 left-1/2 -translate-x-1/2 rounded bg-gray-700 px-2 py-1 text-xs opacity-0 transition-opacity group-hover:opacity-100">
+                  {t("store.footer.social.twitter")}
                 </span>
               </a>
             )}

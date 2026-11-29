@@ -11,6 +11,8 @@ import { buildWhatsAppLink, buildWhatsAppOrderMessage } from "@/lib/deliveryHub/
 import type { Store } from "@/lib/deliveryHub/types";
 import type { CartEntry } from "./CartDrawer";
 import { useBackgroundGps } from "@/hooks/useBackgroundGps";
+import { InvoiceModal } from "./InvoiceModal";
+import { useI18n } from "@/i18n/I18nProvider";
 
 export function CheckoutModal({
   open,
@@ -25,6 +27,7 @@ export function CheckoutModal({
   entries: CartEntry[];
   onOrderPlaced: (orderId: string) => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
@@ -32,6 +35,10 @@ export function CheckoutModal({
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [customerType, setCustomerType] = useState<"customer" | "waiter">("customer");
+  const [phoneType, setPhoneType] = useState<"phone" | "table">("phone");
+  const [showInvoice, setShowInvoice] = useState(false);
+  const [orderId, setOrderId] = useState<string | null>(null);
 
   const total = entries.reduce((sum, e) => sum + e.product.price * e.quantity, 0);
 
@@ -66,15 +73,15 @@ export function CheckoutModal({
 
   function validate(): boolean {
     if (!name.trim()) {
-      toast.error("الرجاء إدخال اسم الزبون");
+      toast.error(t("checkout.error.nameRequired") || "الرجاء إدخال اسم الزبون");
       return false;
     }
     if (!phone.trim()) {
-      toast.error("الرجاء إدخال رقم الهاتف");
+      toast.error(t("checkout.error.phoneRequired") || "الرجاء إدخال رقم الهاتف");
       return false;
     }
     if (entries.length === 0) {
-      toast.error("السلة فارغة");
+      toast.error(t("checkout.error.emptyCart") || "السلة فارغة");
       return false;
     }
     return true;
@@ -92,6 +99,8 @@ export function CheckoutModal({
         notes: notes.trim(),
         lat: coords?.lat ?? null,
         lng: coords?.lng ?? null,
+        customer_type: customerType,
+        phone_type: phoneType,
         items: entries.map((e) => ({
           product_id: e.product.id,
           title: e.product.title,
@@ -100,13 +109,20 @@ export function CheckoutModal({
         })),
       });
       localStorage.setItem("deliveryHub:lastOrderId", orderId);
-      toast.success("تم تأكيد الطلب بنجاح 🚀");
+      setOrderId(orderId);
+      setShowInvoice(true);
+      toast.success(t("checkout.confirmSuccess"));
       onOrderPlaced(orderId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر إرسال الطلب");
+      toast.error(err instanceof Error ? err.message : t("checkout.error.failed") || "تعذر إرسال الطلب");
     } finally {
       setSubmitting(false);
     }
+  }
+
+  // Don't auto-close invoice when order is confirmed
+  function handleInvoiceClose() {
+    setShowInvoice(false);
   }
 
   function handleWhatsAppOrder() {
@@ -121,47 +137,109 @@ export function CheckoutModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>تأكيد بيانات التوصيل</DialogTitle>
-        </DialogHeader>
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label>اسم الزبون</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم الكامل" />
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{t("checkout.title")}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <Label>{t("checkout.customerName")}</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("checkout.namePlaceholder")} />
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("checkout.customerType")}</Label>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant={customerType === "customer" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setCustomerType("customer")}
+                  className="flex-1"
+                >
+                  {t("checkout.customer")}
+                </Button>
+                <Button
+                  type="button"
+                  variant={customerType === "waiter" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setCustomerType("waiter")}
+                  className="flex-1"
+                >
+                  {t("checkout.waiter")}
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("checkout.phoneType")}</Label>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant={phoneType === "phone" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPhoneType("phone")}
+                  className="flex-1"
+                >
+                  {t("checkout.phone")}
+                </Button>
+                <Button
+                  type="button"
+                  variant={phoneType === "table" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPhoneType("table")}
+                  className="flex-1"
+                >
+                  {t("checkout.table")}
+                </Button>
+              </div>
+              <Input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={phoneType === "phone" ? "06XXXXXXXX" : t("checkout.tablePlaceholder")}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("checkout.addressNotes")}</Label>
+              <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("checkout.fullAddress")} />
+              <Button type="button" variant="outline" size="sm" onClick={handleLocate} disabled={locating}>
+                {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}
+                {t("checkout.autoLocation")}
+              </Button>
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("checkout.additionalNotes")}</Label>
+              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("checkout.notesPlaceholder")} />
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-800 p-3">
+              <span className="text-slate-400">{t("checkout.total")}</span>
+              <span className="text-xl font-bold text-white">{total.toFixed(2)} DH</span>
+            </div>
           </div>
-          <div className="grid gap-2">
-            <Label>رقم الهاتف</Label>
-            <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="06XXXXXXXX" />
-          </div>
-          <div className="grid gap-2">
-            <Label>العنوان والملاحظات</Label>
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="العنوان الكامل" />
-            <Button type="button" variant="outline" size="sm" onClick={handleLocate} disabled={locating}>
-              {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}
-              تحديد موقعي التلقائي 📍
+          <div className="grid gap-2 pt-2">
+            <Button size="lg" onClick={handleSubmit} disabled={submitting}>
+              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Rocket className="h-5 w-5" />}
+              {t("checkout.confirmOrder")}
+            </Button>
+            <Button size="lg" variant="secondary" onClick={handleWhatsAppOrder} disabled={submitting}>
+              <MessageCircle className="h-5 w-5" /> {t("checkout.whatsapp")}
             </Button>
           </div>
-          <div className="grid gap-2">
-            <Label>ملاحظات إضافية (اختياري)</Label>
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="مثال: الطابق الثاني" />
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-slate-800 p-3">
-            <span className="text-slate-400">الإجمالي</span>
-            <span className="text-xl font-bold text-white">{total.toFixed(2)} DH</span>
-          </div>
-        </div>
-        <div className="grid gap-2 pt-2">
-          <Button size="lg" onClick={handleSubmit} disabled={submitting}>
-            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Rocket className="h-5 w-5" />}
-            تأكيد الطلب بنجاح 🚀
-          </Button>
-          <Button size="lg" variant="secondary" onClick={handleWhatsAppOrder} disabled={submitting}>
-            <MessageCircle className="h-5 w-5" /> طلب سريع عبر الواتساب 💬
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+
+      <InvoiceModal
+        open={showInvoice}
+        onOpenChange={handleInvoiceClose}
+        store={store}
+        entries={entries}
+        customerName={name}
+        customerPhone={phone}
+        orderId={orderId || ""}
+        customerType={customerType}
+        phoneType={phoneType}
+      />
+    </>
   );
 }

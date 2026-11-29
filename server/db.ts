@@ -419,7 +419,63 @@ export async function initDatabase(): Promise<void> {
             } catch (demoProductsErr) {
               console.warn("[db] Could not create demo products:", demoProductsErr instanceof Error ? demoProductsErr.message : demoProductsErr);
             }
+
+          // Add recipe_id column to delivery_hub_products for inventory integration
+          try {
+            await initPool.query(`
+              DO $$
+              BEGIN
+                IF NOT EXISTS (
+                  SELECT 1 FROM information_schema.columns
+                  WHERE table_name = 'delivery_hub_products'
+                  AND column_name = 'recipe_id'
+                ) THEN
+                  ALTER TABLE public.delivery_hub_products
+                  ADD COLUMN recipe_id TEXT REFERENCES inventory_recipes(id) ON DELETE SET NULL;
+
+                  CREATE INDEX IF NOT EXISTS idx_delivery_hub_products_recipe
+                  ON public.delivery_hub_products(recipe_id);
+
+                  RAISE NOTICE 'recipe_id column added to delivery_hub_products';
+                ELSE
+                  RAISE NOTICE 'recipe_id column already exists in delivery_hub_products';
+                END IF;
+              END $$
+            `);
+            console.log("[db] Added recipe_id column to delivery_hub_products");
+          } catch (recipeIdErr) {
+            console.warn("[db] Could not add recipe_id column:", recipeIdErr instanceof Error ? recipeIdErr.message : recipeIdErr);
           }
+
+          // Add commission fields to vendor_stores for flexible commission system
+          try {
+            await initPool.query(`
+              DO $$
+              BEGIN
+                IF NOT EXISTS (
+                  SELECT 1 FROM information_schema.columns
+                  WHERE table_name = 'vendor_stores'
+                  AND column_name = 'commission_type'
+                ) THEN
+                  ALTER TABLE public.vendor_stores
+                  ADD COLUMN commission_type TEXT DEFAULT 'percentage',
+                  ADD COLUMN commission_fixed_amount DOUBLE PRECISION DEFAULT 0,
+                  ADD COLUMN per_unit_commission DOUBLE PRECISION DEFAULT 0,
+                  ADD COLUMN platform_earnings DOUBLE PRECISION DEFAULT 0,
+                  ADD COLUMN store_earnings DOUBLE PRECISION DEFAULT 0,
+                  ADD COLUMN delivery_hub_store_id TEXT;
+
+                  RAISE NOTICE 'Commission fields added to vendor_stores';
+                ELSE
+                  RAISE NOTICE 'Commission fields already exist in vendor_stores';
+                END IF;
+              END $$
+            `);
+            console.log("[db] Added commission fields to vendor_stores");
+          } catch (commissionErr) {
+            console.warn("[db] Could not add commission fields:", commissionErr instanceof Error ? commissionErr.message : commissionErr);
+          }
+        }
 
           return;
         } catch (e) {

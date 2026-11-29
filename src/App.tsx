@@ -108,6 +108,9 @@ const AutoRealEstateModule = lazy(() =>
 const DeliveryHubModule = lazy(() =>
   import("@/pages/modules/DeliveryHubModule").then((m) => ({ default: m.DeliveryHubModule }))
 );
+const InventoryModule = lazy(() =>
+  import("@/pages/modules/InventoryModule").then((m) => ({ default: m.InventoryModule }))
+);
 const StoreDirectory = lazy(() =>
   import("@/pages/client/StoreDirectory").then((m) => ({ default: m.StoreDirectory }))
 );
@@ -289,6 +292,7 @@ function AppRoutes() {
         <Route path="lawyer" element={<LawyerPortalModule />} />
         <Route path="auto-real-estate" element={<AutoRealEstateModule />} />
         <Route path="delivery-hub" element={<DeliveryHubModule />} />
+        <Route path="inventory" element={<InventoryModule />} />
         <Route path="contracts" element={<ContractsModule />} />
         <Route path="contracts/:id" element={<ContractsModule />} />
         <Route path="gps" element={<GpsPage />} />

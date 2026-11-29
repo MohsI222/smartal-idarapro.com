@@ -18,28 +18,35 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ORDER_STATUS_LABELS, type Order, type Store, type StockAlert } from "@/lib/deliveryHub/types";
+import { type Order, type Store, type StockAlert, type OrderStatus } from "@/lib/deliveryHub/types";
 import { buildSalesReport, exportDeliveryHubSalesExcel, exportDeliveryHubSalesPdf } from "@/lib/deliveryHub/reportExport";
 import { getStockAlerts as fetchStockAlerts } from "@/lib/deliveryHub/api";
-
-const KPI_CARDS: {
-  key: "revenueToday" | "revenueWeek" | "revenueMonth" | "averageOrderValue";
-  label: string;
-  icon: typeof DollarSign;
-  gradient: string;
-  suffix?: string;
-}[] = [
-  { key: "revenueToday", label: "مبيعات اليوم", icon: DollarSign, gradient: "from-emerald-500 to-teal-500", suffix: " DH" },
-  { key: "revenueWeek", label: "مبيعات هذا الأسبوع", icon: TrendingUp, gradient: "from-sky-500 to-indigo-500", suffix: " DH" },
-  { key: "revenueMonth", label: "مبيعات هذا الشهر", icon: Wallet, gradient: "from-fuchsia-500 to-purple-600", suffix: " DH" },
-  { key: "averageOrderValue", label: "متوسط قيمة الطلب", icon: TrendingUp, gradient: "from-orange-500 to-amber-500", suffix: " DH" },
-];
+import { useI18n } from "@/i18n/I18nProvider";
 
 export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
+  const { t } = useI18n();
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [stockAlerts, setStockAlerts] = useState<StockAlert[]>([]);
   const [resettingStock, setResettingStock] = useState(false);
+
+  const getStatusLabel = (status: OrderStatus): string => {
+    switch (status) {
+      case "pending": return t("orders.status.pending");
+      case "preparing": return t("orders.status.preparing");
+      case "delivering": return t("orders.status.delivering");
+      case "completed": return t("orders.status.completed");
+      case "cancelled": return t("orders.status.cancelled");
+      default: return status;
+    }
+  };
+
+  const KPI_CARDS = useMemo(() => [
+    { key: "revenueToday", label: t("stats.revenueToday"), icon: DollarSign, gradient: "from-emerald-500 to-teal-500", suffix: " DH" },
+    { key: "revenueWeek", label: t("stats.revenueWeek"), icon: TrendingUp, gradient: "from-sky-500 to-indigo-500", suffix: " DH" },
+    { key: "revenueMonth", label: t("stats.revenueMonth"), icon: Wallet, gradient: "from-fuchsia-500 to-purple-600", suffix: " DH" },
+    { key: "averageOrderValue", label: t("stats.averageOrderValue"), icon: TrendingUp, gradient: "from-orange-500 to-amber-500", suffix: " DH" },
+  ], [t]);
 
   const report = useMemo(() => buildSalesReport(orders), [orders]);
 
@@ -52,7 +59,7 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
         setStockAlerts(alerts);
       } catch (err) {
         console.error("Failed to load stock alerts:", err);
-        toast.error("فشل تحميل تنبيهات المخزون");
+        toast.error(t("stats.error.loadAlerts"));
       }
     }
     loadStockAlerts();
@@ -73,14 +80,14 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
           Authorization: `Bearer ${token}`,
         },
       });
-      if (!res.ok) throw new Error("فشل إعادة تعيين المخزون");
+      if (!res.ok) throw new Error(t("stats.error.resetStock"));
       const data = await res.json();
-      toast.success(`تم تحديث ${data.updated} منتج بقيم مخزون واقعية ✅`);
+      toast.success(t("stats.success.resetStock", { count: data.updated }));
       // Reload stock alerts
       const alerts = await fetchStockAlerts(store.id);
       setStockAlerts(alerts);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر إعادة تعيين المخزون");
+      toast.error(err instanceof Error ? err.message : t("stats.error.resetStockFailed"));
     } finally {
       setResettingStock(false);
     }
@@ -93,9 +100,9 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
     setExportingPdf(true);
     try {
       await exportDeliveryHubSalesPdf(store, orders, report);
-      toast.success("تم تصدير تقرير PDF بنجاح ✅");
+      toast.success(t("stats.success.exportPdf"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تصدير التقرير PDF");
+      toast.error(err instanceof Error ? err.message : t("stats.error.exportPdf"));
     } finally {
       setExportingPdf(false);
     }
@@ -105,9 +112,9 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
     setExportingExcel(true);
     try {
       await exportDeliveryHubSalesExcel(store, orders, report);
-      toast.success("تم تصدير تقرير Excel بنجاح ✅");
+      toast.success(t("stats.success.exportExcel"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تصدير التقرير Excel");
+      toast.error(err instanceof Error ? err.message : t("stats.error.exportExcel"));
     } finally {
       setExportingExcel(false);
     }
@@ -117,17 +124,17 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-gradient-to-l from-slate-900 to-slate-950 p-4">
         <div>
-          <h3 className="text-lg font-bold text-white">تقارير المبيعات</h3>
-          <p className="text-sm text-slate-400">بيانات حقيقية محسوبة مباشرة من طلبات متجرك.</p>
+          <h3 className="text-lg font-bold text-white">{t("stats.title")}</h3>
+          <p className="text-sm text-slate-400">{t("stats.subtitle")}</p>
         </div>
         <div className="flex gap-2">
           <Button onClick={handleExportPdf} disabled={exportingPdf} className="bg-red-600 hover:bg-red-500">
             {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-            تصدير PDF
+            {t("stats.exportPdf")}
           </Button>
           <Button onClick={handleExportExcel} disabled={exportingExcel} className="bg-emerald-600 hover:bg-emerald-500">
             {exportingExcel ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-            تصدير Excel
+            {t("stats.exportExcel")}
           </Button>
         </div>
       </div>
@@ -156,7 +163,7 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm text-slate-400">الطلبات المكتملة</CardTitle>
+            <CardTitle className="text-sm text-slate-400">{t("stats.completedOrders")}</CardTitle>
             <CheckCircle2 className="h-5 w-5 text-emerald-400" />
           </CardHeader>
           <CardContent>
@@ -165,7 +172,7 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
         </Card>
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm text-slate-400">الطلبات النشطة</CardTitle>
+            <CardTitle className="text-sm text-slate-400">{t("stats.activeOrders")}</CardTitle>
             <Clock className="h-5 w-5 text-sky-400" />
           </CardHeader>
           <CardContent>
@@ -174,7 +181,7 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
         </Card>
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm text-slate-400">الطلبات الملغاة</CardTitle>
+            <CardTitle className="text-sm text-slate-400">{t("stats.cancelledOrders")}</CardTitle>
             <XCircle className="h-5 w-5 text-rose-400" />
           </CardHeader>
           <CardContent>
@@ -183,19 +190,19 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
         </Card>
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm text-slate-400">المنتج الأكثر مبيعاً</CardTitle>
+            <CardTitle className="text-sm text-slate-400">{t("stats.topProduct")}</CardTitle>
             <TrendingUp className="h-5 w-5 text-orange-400" />
           </CardHeader>
           <CardContent>
             <p className="truncate text-xl font-bold text-white">{topProduct}</p>
-            {topProductQty > 0 && <p className="text-xs text-slate-500">{topProductQty} قطعة مباعة</p>}
+            {topProductQty > 0 && <p className="text-xs text-slate-500">{topProductQty} {t("stats.unitsSold")}</p>}
           </CardContent>
         </Card>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>الإيرادات خلال آخر 7 أيام</CardTitle>
+          <CardTitle>{t("stats.revenue7Days")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-64">
@@ -206,7 +213,7 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
                 <YAxis stroke="#94a3b8" fontSize={12} />
                 <Tooltip
                   contentStyle={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 8, color: "#fff" }}
-                  formatter={(value: number) => [`${value.toFixed(2)} DH`, "الإيرادات"]}
+                  formatter={(value: number) => [`${value.toFixed(2)} DH`, t("stats.revenue")]}
                 />
                 <Bar dataKey="revenue" fill="#fb923c" radius={[6, 6, 0, 0]} />
               </BarChart>
@@ -218,17 +225,17 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>توزيع الطلبات حسب الحالة</CardTitle>
+            <CardTitle>{t("stats.orderDistribution")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {(Object.keys(ORDER_STATUS_LABELS) as (keyof typeof ORDER_STATUS_LABELS)[]).map((status) => {
+            {(["pending", "preparing", "delivering", "completed", "cancelled"] as OrderStatus[]).map((status) => {
               const count = report.statusCounts[status] ?? 0;
               const total = orders.length || 1;
               const pct = Math.round((count / total) * 100);
               return (
                 <div key={status} className="space-y-1">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-300">{ORDER_STATUS_LABELS[status]}</span>
+                    <span className="text-slate-300">{getStatusLabel(status)}</span>
                     <span className="text-slate-400">{count}</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
@@ -245,11 +252,11 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>أفضل المنتجات مبيعاً</CardTitle>
+            <CardTitle>{t("stats.topProducts")}</CardTitle>
           </CardHeader>
           <CardContent>
             {report.topProducts.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-500">لا توجد مبيعات مكتملة بعد.</p>
+              <p className="py-6 text-center text-sm text-slate-500">{t("stats.noSales")}</p>
             ) : (
               <div className="space-y-2">
                 {report.topProducts.slice(0, 5).map((p, idx) => (
@@ -264,7 +271,7 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
                       <span className="text-sm text-white">{p.title}</span>
                     </div>
                     <div className="text-right text-xs text-slate-400">
-                      <p>{p.quantity} قطعة</p>
+                      <p>{p.quantity} {t("stats.units")}</p>
                       <p className="font-semibold text-emerald-400">{p.revenue.toFixed(2)} DH</p>
                     </div>
                   </div>
@@ -279,34 +286,34 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2">
             <Package className="h-5 w-5 text-orange-400" />
-            تنبيهات المخزون
+            {t("stats.stockAlerts")}
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Button 
-              size="sm" 
-              variant="outline" 
-              onClick={handleResetStock} 
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleResetStock}
               disabled={resettingStock}
               className="text-xs"
             >
-              {resettingStock ? <Loader2 className="h-3 w-3 animate-spin" /> : "إعادة تعيين المخزون"}
+              {resettingStock ? <Loader2 className="h-3 w-3 animate-spin" /> : t("stats.resetStock")}
             </Button>
             <div className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-800 to-slate-900 px-3 py-1 border border-slate-700">
-              <span className={`flex items-center gap-1 text-xs font-semibold ${stockAlerts.filter(a => a.status === "out").length > 0 ? "text-red-400" : stockAlerts.filter(a => a.status === "low").length > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              <div className={`flex items-center gap-1 text-xs font-semibold ${stockAlerts.filter(a => a.status === "out").length > 0 ? "text-red-400" : stockAlerts.filter(a => a.status === "low").length > 0 ? "text-amber-400" : "text-emerald-400"}`}>
                 {stockAlerts.filter(a => a.status === "out").length > 0 && <AlertTriangle className="h-3 w-3" />}
-                {stockAlerts.filter(a => a.status === "out").length} نفذ
-              </span>
+                <span>{stockAlerts.filter(a => a.status === "out").length} {t("stats.outOfStock")}</span>
+              </div>
               <span className="text-slate-600">|</span>
-              <span className={`flex items-center gap-1 text-xs font-semibold ${stockAlerts.filter(a => a.status === "low").length > 0 ? "text-amber-400" : "text-slate-400"}`}>
+              <div className={`flex items-center gap-1 text-xs font-semibold ${stockAlerts.filter(a => a.status === "low").length > 0 ? "text-amber-400" : "text-slate-400"}`}>
                 {stockAlerts.filter(a => a.status === "low").length > 0 && <AlertTriangle className="h-3 w-3" />}
-                {stockAlerts.filter(a => a.status === "low").length} منخفض
-              </span>
+                <span>{stockAlerts.filter(a => a.status === "low").length} {t("stats.lowStock")}</span>
+              </div>
             </div>
           </div>
         </CardHeader>
         <CardContent>
           {stockAlerts.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500">جميع المنتجات في المخزون بمستوى جيد ✅</p>
+            <p className="py-6 text-center text-sm text-slate-500">{t("stats.allStockGood")}</p>
           ) : (
             <div className="space-y-2">
               {stockAlerts.map((alert) => (
@@ -336,8 +343,8 @@ export function StatsTab({ store, orders }: { store: Store; orders: Order[] }) {
                     </div>
                   </div>
                   <div className="text-right text-xs">
-                    <p className="text-slate-400">الكمية: {alert.current_quantity}</p>
-                    <p className="text-slate-500">الحد الأدنى: {alert.low_stock_threshold}</p>
+                    <p className="text-slate-400">{t("stats.quantity")}: {alert.current_quantity}</p>
+                    <p className="text-slate-500">{t("stats.minThreshold")}: {alert.low_stock_threshold}</p>
                   </div>
                 </div>
               ))}

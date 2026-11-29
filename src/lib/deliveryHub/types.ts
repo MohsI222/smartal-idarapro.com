@@ -35,6 +35,7 @@ export type Store = {
   instagram_url: string | null;
   tiktok_url: string | null;
   youtube_url: string | null;
+  twitter_url: string | null;
   custom_domain: string | null;
   categories: string | null; // JSON array of custom categories (e.g., '["سيارات جديدة", "سيارات مستعملة", "قطع غيار"]')
   is_active: boolean;
@@ -65,10 +66,9 @@ export type OrderItem = {
   id: string;
   order_id: string;
   product_id: string;
-  product_name: string;
+  title: string;
   quantity: number;
-  unit_price: number;
-  line_total: number;
+  price: number;
 };
 
 export type Order = {
@@ -83,6 +83,8 @@ export type Order = {
   total_amount: number;
   created_at: string;
   updated_at: string;
+  customer_type?: "customer" | "waiter";
+  phone_type?: "phone" | "table";
   order_items?: OrderItem[];
 };
 
@@ -95,11 +97,11 @@ export type OrderMessage = {
 };
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  pending: "قيد الانتظار ⏳",
-  preparing: "قيد التحضير 🍳",
-  delivering: "في الطريق 🛵",
-  completed: "مكتمل ✅",
-  cancelled: "ملغى ❌",
+  pending: "pending",
+  preparing: "preparing",
+  delivering: "delivering",
+  completed: "completed",
+  cancelled: "cancelled",
 };
 
 export const ORDER_STATUS_FLOW: OrderStatus[] = ["pending", "preparing", "delivering", "completed"];

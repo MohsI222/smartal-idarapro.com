@@ -562,17 +562,20 @@ CREATE INDEX IF NOT EXISTS idx_visit_verifications_user ON visit_verifications(u
 -- Customer Loyalty Table
 CREATE TABLE IF NOT EXISTS customer_loyalty (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  store_id TEXT NOT NULL,
   phone_number TEXT NOT NULL,
   customer_name TEXT,
   points INTEGER NOT NULL DEFAULT 0,
-  total_purchases DOUBLE PRECISION NOT NULL DEFAULT 0,
+  visit_count INTEGER NOT NULL DEFAULT 0,
+  total_spent DOUBLE PRECISION NOT NULL DEFAULT 0,
+  last_visit_at TIMESTAMPTZ,
+  reward_redeemed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (user_id, phone_number)
+  UNIQUE (store_id, phone_number)
 );
 
-CREATE INDEX IF NOT EXISTS idx_customer_loyalty_user ON customer_loyalty(user_id);
+CREATE INDEX IF NOT EXISTS idx_customer_loyalty_store ON customer_loyalty(store_id);
 CREATE INDEX IF NOT EXISTS idx_customer_loyalty_phone ON customer_loyalty(phone_number);
 
 -- Expenses Table
@@ -639,12 +642,36 @@ CREATE TABLE IF NOT EXISTS nfc_business_cards (
   instagram TEXT,
   facebook TEXT,
   linkedin TEXT,
+  tiktok TEXT,
+  snapchat TEXT,
+  twitter TEXT,
+  youtube TEXT,
+  custom_link_1_name TEXT,
+  custom_link_1_url TEXT,
+  custom_link_2_name TEXT,
+  custom_link_2_url TEXT,
+  cv_url TEXT,
+  certificates_url TEXT,
   logo_url TEXT,
   profile_image_url TEXT,
+  qr_code_url TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Add new columns if they don't exist (for existing databases)
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS tiktok TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS snapchat TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS twitter TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS youtube TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS custom_link_1_name TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS custom_link_1_url TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS custom_link_2_name TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS custom_link_2_url TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS qr_code_url TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS cv_url TEXT;
+ALTER TABLE nfc_business_cards ADD COLUMN IF NOT EXISTS certificates_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_nfc_cards_user ON nfc_business_cards(user_id);
 CREATE INDEX IF NOT EXISTS idx_nfc_cards_username ON nfc_business_cards(username);
@@ -804,6 +831,7 @@ CREATE TABLE IF NOT EXISTS delivery_hub_stores (
   instagram_url TEXT,
   tiktok_url TEXT,
   youtube_url TEXT,
+  twitter_url TEXT,
   custom_domain TEXT UNIQUE,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -813,6 +841,8 @@ CREATE TABLE IF NOT EXISTS delivery_hub_stores (
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_stores_user ON delivery_hub_stores(user_id);
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_stores_slug ON delivery_hub_stores(slug);
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_stores_custom_domain ON delivery_hub_stores(custom_domain);
+
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS twitter_url TEXT;
 
 -- Delivery Hub Products Table
 CREATE TABLE IF NOT EXISTS delivery_hub_products (
@@ -839,9 +869,14 @@ CREATE TABLE IF NOT EXISTS delivery_hub_orders (
   customer_name TEXT,
   customer_phone TEXT,
   customer_address TEXT,
+  customer_type TEXT DEFAULT 'customer',
+  phone_type TEXT DEFAULT 'phone',
   status TEXT NOT NULL DEFAULT 'pending',
   total_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+  total DOUBLE PRECISION NOT NULL DEFAULT 0,
   notes TEXT,
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -849,18 +884,28 @@ CREATE TABLE IF NOT EXISTS delivery_hub_orders (
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_orders_store ON delivery_hub_orders(store_id);
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_orders_status ON delivery_hub_orders(status);
 
+ALTER TABLE delivery_hub_orders ADD COLUMN IF NOT EXISTS customer_type TEXT DEFAULT 'customer';
+ALTER TABLE delivery_hub_orders ADD COLUMN IF NOT EXISTS phone_type TEXT DEFAULT 'phone';
+ALTER TABLE delivery_hub_orders ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
+ALTER TABLE delivery_hub_orders ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
+
 -- Delivery Hub Order Items Table
 CREATE TABLE IF NOT EXISTS delivery_hub_order_items (
   id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES delivery_hub_orders(id) ON DELETE CASCADE,
   product_id TEXT NOT NULL,
   product_name TEXT NOT NULL,
-  quantity INTEGER NOT NULL DEFAULT 1,
+  title TEXT,
   unit_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+  price DOUBLE PRECISION NOT NULL DEFAULT 0,
+  quantity INTEGER NOT NULL DEFAULT 1,
   line_total DOUBLE PRECISION NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_order_items_order ON delivery_hub_order_items(order_id);
+
+ALTER TABLE delivery_hub_order_items ADD COLUMN IF NOT EXISTS title TEXT;
+ALTER TABLE delivery_hub_order_items ADD COLUMN IF NOT EXISTS price DOUBLE PRECISION NOT NULL DEFAULT 0;
 
 -- POS Agent Tokens Table
 CREATE TABLE IF NOT EXISTS pos_agent_tokens (

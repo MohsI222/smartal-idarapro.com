@@ -21,8 +21,19 @@ type NfcCard = {
   instagram?: string;
   facebook?: string;
   linkedin?: string;
+  tiktok?: string;
+  snapchat?: string;
+  twitter?: string;
+  youtube?: string;
+  custom_link_1_name?: string;
+  custom_link_1_url?: string;
+  custom_link_2_name?: string;
+  custom_link_2_url?: string;
+  cv_url?: string;
+  certificates_url?: string;
   logo_url?: string;
   profile_image_url?: string;
+  qr_code_url?: string;
   is_active: number;
   created_at: string;
   updated_at: string;
@@ -47,10 +58,21 @@ export function NfcCardManager() {
     instagram: "",
     facebook: "",
     linkedin: "",
+    tiktok: "",
+    snapchat: "",
+    twitter: "",
+    youtube: "",
+    custom_link_1_name: "",
+    custom_link_1_url: "",
+    custom_link_2_name: "",
+    custom_link_2_url: "",
+    cv_url: "",
+    certificates_url: "",
   });
 
   const [logoImage, setLogoImage] = useState<string>("");
   const [profileImage, setProfileImage] = useState<string>("");
+  const [qrCodeImage, setQrCodeImage] = useState<string>("");
 
   const randomString = (length: number) => {
     return Math.random().toString(36).substring(2, 2 + length);
@@ -67,7 +89,7 @@ export function NfcCardManager() {
       setCard(res.card);
       if (res.card) {
         setFormData({
-          full_name: res.card.full_name,
+          full_name: res.card.full_name || "",
           job_title: res.card.job_title || "",
           company_name: res.card.company_name || "",
           whatsapp: res.card.whatsapp || "",
@@ -76,9 +98,20 @@ export function NfcCardManager() {
           instagram: res.card.instagram || "",
           facebook: res.card.facebook || "",
           linkedin: res.card.linkedin || "",
+          tiktok: res.card.tiktok || "",
+          snapchat: res.card.snapchat || "",
+          twitter: res.card.twitter || "",
+          youtube: res.card.youtube || "",
+          custom_link_1_name: res.card.custom_link_1_name || "",
+          custom_link_1_url: res.card.custom_link_1_url || "",
+          custom_link_2_name: res.card.custom_link_2_name || "",
+          custom_link_2_url: res.card.custom_link_2_url || "",
+          cv_url: res.card.cv_url || "",
+          certificates_url: res.card.certificates_url || "",
         });
         setLogoImage(res.card.logo_url || "");
         setProfileImage(res.card.profile_image_url || "");
+        setQrCodeImage(res.card.qr_code_url || "");
       }
     } catch (error) {
       console.error("[NFC] Error loading card:", error);
@@ -112,9 +145,17 @@ export function NfcCardManager() {
         instagram: res.card.instagram || "",
         facebook: res.card.facebook || "",
         linkedin: res.card.linkedin || "",
+        tiktok: res.card.tiktok || "",
+        snapchat: res.card.snapchat || "",
+        twitter: res.card.twitter || "",
+        custom_link_1_name: res.card.custom_link_1_name || "",
+        custom_link_1_url: res.card.custom_link_1_url || "",
+        custom_link_2_name: res.card.custom_link_2_name || "",
+        custom_link_2_url: res.card.custom_link_2_url || "",
       });
       setLogoImage(res.card.logo_url || "");
       setProfileImage(res.card.profile_image_url || "");
+      setQrCodeImage(res.card.qr_code_url || "");
       toast.success("Card created successfully!");
     } catch (error: any) {
       toast.error(error.error || "Failed to create card");
@@ -146,9 +187,17 @@ export function NfcCardManager() {
         instagram: res.card.instagram || "",
         facebook: res.card.facebook || "",
         linkedin: res.card.linkedin || "",
+        tiktok: res.card.tiktok || "",
+        snapchat: res.card.snapchat || "",
+        twitter: res.card.twitter || "",
+        custom_link_1_name: res.card.custom_link_1_name || "",
+        custom_link_1_url: res.card.custom_link_1_url || "",
+        custom_link_2_name: res.card.custom_link_2_name || "",
+        custom_link_2_url: res.card.custom_link_2_url || "",
       });
       setLogoImage(res.card.logo_url || "");
       setProfileImage(res.card.profile_image_url || "");
+      setQrCodeImage(res.card.qr_code_url || "");
       toast.success(card ? "Card updated successfully!" : "Card created successfully!");
     } catch (error) {
       console.error("[NFC] Error saving card:", error);
@@ -203,6 +252,33 @@ export function NfcCardManager() {
         toast.success("Profile image uploaded successfully!");
       } catch (error) {
         toast.error("Failed to upload profile image");
+      } finally {
+        setSaving(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleQrCodeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !token) return;
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64 = reader.result as string;
+      setSaving(true);
+      try {
+        const res = await api<{ card: NfcCard }>("/api/nfc/my-card/qr-code", {
+          method: "POST",
+          token,
+          body: JSON.stringify({ image: base64 }),
+        });
+        setCard(res.card);
+        setQrCodeImage(res.card.qr_code_url || "");
+        toast.success("QR code uploaded successfully!");
+      } catch (error) {
+        console.error("[NFC] Failed to upload QR code:", error);
+        toast.error("Failed to upload QR code");
       } finally {
         setSaving(false);
       }
@@ -370,6 +446,93 @@ export function NfcCardManager() {
                 className="bg-black/40 border-slate-700 text-white"
               />
             </div>
+            <div>
+              <Label className="text-slate-300">TikTok</Label>
+              <Input
+                value={formData.tiktok}
+                onChange={(e) => setFormData({ ...formData, tiktok: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Snapchat</Label>
+              <Input
+                value={formData.snapchat}
+                onChange={(e) => setFormData({ ...formData, snapchat: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Twitter (X)</Label>
+              <Input
+                value={formData.twitter}
+                onChange={(e) => setFormData({ ...formData, twitter: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">YouTube</Label>
+              <Input
+                value={formData.youtube}
+                onChange={(e) => setFormData({ ...formData, youtube: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+                placeholder="https://youtube.com/@yourchannel"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">CV / Resume URL</Label>
+              <Input
+                value={formData.cv_url}
+                onChange={(e) => setFormData({ ...formData, cv_url: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+                placeholder="https://drive.google.com/file/d/..."
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Certificates URL</Label>
+              <Input
+                value={formData.certificates_url}
+                onChange={(e) => setFormData({ ...formData, certificates_url: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+                placeholder="https://drive.google.com/folder/d/..."
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Custom Link 1 Name</Label>
+              <Input
+                value={formData.custom_link_1_name}
+                onChange={(e) => setFormData({ ...formData, custom_link_1_name: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+                placeholder="e.g., My Website"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Custom Link 1 URL</Label>
+              <Input
+                value={formData.custom_link_1_url}
+                onChange={(e) => setFormData({ ...formData, custom_link_1_url: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+                placeholder="https://example.com"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Custom Link 2 Name</Label>
+              <Input
+                value={formData.custom_link_2_name}
+                onChange={(e) => setFormData({ ...formData, custom_link_2_name: e.target.value })}
+                className="bg/black/40 border-slate-700 text-white"
+                placeholder="e.g., My App"
+              />
+            </div>
+            <div>
+              <Label className="text-slate-300">Custom Link 2 URL</Label>
+              <Input
+                value={formData.custom_link_2_url}
+                onChange={(e) => setFormData({ ...formData, custom_link_2_url: e.target.value })}
+                className="bg-black/40 border-slate-700 text-white"
+                placeholder="https://example.com"
+              />
+            </div>
             <Button
               className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700"
               onClick={handleUpdateCard}
@@ -422,6 +585,26 @@ export function NfcCardManager() {
                     type="file"
                     accept="image/*"
                     onChange={handleProfileImageUpload}
+                    className="bg-black/40 border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+            </div>
+            <div>
+              <Label className="text-slate-300 mb-2 block">QR Code</Label>
+              <div className="flex items-center gap-4">
+                {qrCodeImage && (
+                  <img
+                    src={qrCodeImage}
+                    alt="QR Code"
+                    className="w-20 h-20 object-cover rounded-lg border border-slate-700"
+                  />
+                )}
+                <div className="flex-1">
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleQrCodeUpload}
                     className="bg-black/40 border-slate-700 text-white"
                   />
                 </div>

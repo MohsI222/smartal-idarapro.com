@@ -38,16 +38,27 @@ export function buildSalesReport(orders: Order[]): SalesReport {
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
   const completed = orders.filter((o) => o.status === "completed");
+  
+  // Parse totals safely
+  const parseTotal = (val: any): number => {
+    if (typeof val === 'number') return val;
+    if (typeof val === 'string') {
+      const num = parseFloat(val);
+      return isNaN(num) ? 0 : num;
+    }
+    return 0;
+  };
+
   const revenueToday = completed
-    .filter((o) => isSameDay(new Date(o.updated_at), now))
-    .reduce((sum, o) => sum + o.total, 0);
+    .filter((o) => isSameDay(new Date(o.updated_at || o.created_at), now))
+    .reduce((sum, o) => sum + parseTotal(o.total), 0);
   const revenueWeek = completed
-    .filter((o) => new Date(o.updated_at) >= startOfWeek)
-    .reduce((sum, o) => sum + o.total, 0);
+    .filter((o) => new Date(o.updated_at || o.created_at) >= startOfWeek)
+    .reduce((sum, o) => sum + parseTotal(o.total), 0);
   const revenueMonth = completed
-    .filter((o) => new Date(o.updated_at) >= startOfMonth)
-    .reduce((sum, o) => sum + o.total, 0);
-  const revenueAllTime = completed.reduce((sum, o) => sum + o.total, 0);
+    .filter((o) => new Date(o.updated_at || o.created_at) >= startOfMonth)
+    .reduce((sum, o) => sum + parseTotal(o.total), 0);
+  const revenueAllTime = completed.reduce((sum, o) => sum + parseTotal(o.total), 0);
 
   const ordersToday = orders.filter((o) => isSameDay(new Date(o.created_at), now)).length;
   const cancelledOrders = orders.filter((o) => o.status === "cancelled").length;
@@ -62,10 +73,10 @@ export function buildSalesReport(orders: Order[]): SalesReport {
   const productMap = new Map<string, { quantity: number; revenue: number }>();
   for (const order of completed) {
     for (const item of order.order_items ?? []) {
-      const entry = productMap.get(item.title) ?? { quantity: 0, revenue: 0 };
-      entry.quantity += item.quantity;
-      entry.revenue += item.price * item.quantity;
-      productMap.set(item.title, entry);
+      const entry = productMap.get(item.title || 'Unknown') ?? { quantity: 0, revenue: 0 };
+      entry.quantity += item.quantity || 0;
+      entry.revenue += parseTotal(item.price) * (item.quantity || 0);
+      productMap.set(item.title || 'Unknown', entry);
     }
   }
   const topProducts = [...productMap.entries()]
@@ -81,11 +92,11 @@ export function buildSalesReport(orders: Order[]): SalesReport {
     dailyMap.set(key, 0);
   }
   for (const o of completed) {
-    const d = new Date(o.updated_at);
+    const d = new Date(o.updated_at || o.created_at);
     const diffDays = Math.floor((now.getTime() - d.getTime()) / 86400000);
     if (diffDays >= 0 && diffDays <= 6) {
       const key = d.toLocaleDateString("ar-MA", { day: "2-digit", month: "2-digit" });
-      dailyMap.set(key, (dailyMap.get(key) ?? 0) + o.total);
+      dailyMap.set(key, (dailyMap.get(key) ?? 0) + parseTotal(o.total));
     }
   }
   const dailyRevenue = [...dailyMap.entries()].map(([day, revenue]) => ({ day, revenue }));

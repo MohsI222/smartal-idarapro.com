@@ -2,10 +2,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Loader2, Radio, LayoutTemplate, QrCode, BarChart3, Lock, MapPin, RefreshCw } from "lucide-react";
+import { Loader2, Radio, LayoutTemplate, QrCode, BarChart3, Lock, MapPin, RefreshCw, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { useI18n } from "@/i18n/I18nProvider";
 import { useBackgroundGps } from "@/hooks/useBackgroundGps";
 import { ensureStoreForUser, fetchProductsFromBackend, fetchOrders } from "@/lib/deliveryHub/api";
 import type { Order, Product, Store } from "@/lib/deliveryHub/types";
@@ -13,7 +12,9 @@ import { OrdersTab } from "./deliveryHub/OrdersTab";
 import { CatalogTab } from "./deliveryHub/CatalogTab";
 import { QrTab } from "./deliveryHub/QrTab";
 import { StatsTab } from "./deliveryHub/StatsTab";
+import { InventoryTab } from "./deliveryHub/InventoryTab";
 import { GpsDashboard } from "@/components/GpsDashboard";
+import { useI18n } from "@/i18n/I18nProvider";
 
 export function DeliveryHubModule() {
   const { token, isAdmin, isApproved, approvedModules } = useAuth();
@@ -51,7 +52,7 @@ export function DeliveryHubModule() {
     let cancelled = false;
     const timeoutId = setTimeout(() => {
       if (!cancelled) {
-        setError("انتهت مهلة التحميل. يرجى المحاولة مرة أخرى.");
+        setError(t("deliveryHub.error.timeout"));
         setLoading(false);
       }
     }, 30000); // 30 second timeout for initial load
@@ -60,7 +61,7 @@ export function DeliveryHubModule() {
       if (!token) {
         clearTimeout(timeoutId);
         if (!cancelled) {
-          setError("يجب تسجيل الدخول للوصول إلى رادار الطلبات والتوصيل.");
+          setError(t("deliveryHub.error.loginRequired"));
           setLoading(false);
         }
         return;
@@ -82,7 +83,7 @@ export function DeliveryHubModule() {
         clearTimeout(timeoutId);
         console.error("[DeliveryHubModule] Bootstrap error:", err);
         if (!cancelled) {
-          const errorMessage = err instanceof Error ? err.message : "تعذر تحميل بيانات المتجر";
+          const errorMessage = err instanceof Error ? err.message : t("deliveryHub.error.loadFailed");
           setError(errorMessage);
         }
       } finally {
@@ -108,10 +109,10 @@ export function DeliveryHubModule() {
     return (
       <div className="rounded-2xl border border-orange-500/30 p-8 text-center space-y-4 max-w-lg mx-auto">
         <Lock className="size-12 mx-auto text-orange-400" />
-        <h2 className="text-xl font-bold">{t("inventory.lockedTitle")}</h2>
-        <p className="text-slate-400">{t("inventory.lockedDesc")}</p>
+        <h2 className="text-xl font-bold">{t("deliveryHub.locked.title")}</h2>
+        <p className="text-slate-400">{t("deliveryHub.locked.message")}</p>
         <Button asChild>
-          <Link to="/app/pay">{t("dashboard.subscribe")}</Link>
+          <Link to="/app/pay">{t("deliveryHub.locked.subscribe")}</Link>
         </Button>
       </div>
     );
@@ -120,7 +121,7 @@ export function DeliveryHubModule() {
   if (error || !store) {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-red-500/30 bg-red-950/20 p-6 text-center text-red-200">
-        <p className="font-semibold">تعذر تحميل رادار الطلبات والتوصيل</p>
+        <p className="font-semibold">{t("deliveryHub.error.title")}</p>
         <p className="mt-2 text-sm text-red-300">{error}</p>
       </div>
     );
@@ -130,7 +131,7 @@ export function DeliveryHubModule() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-white">{t("deliveryHub.title")}</h1>
-        <p className="text-sm text-slate-400">{store.name} — {t("deliveryHub.subtitle")}</p>
+        <p className="text-sm text-slate-400">{store.name} — {t("deliveryHub.subtitle.store")}</p>
       </div>
 
       {/* GPS Tracking Section - Admin Only */}
@@ -139,11 +140,11 @@ export function DeliveryHubModule() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="text-lg font-bold text-emerald-200 flex items-center gap-2">
               <MapPin className="size-5" />
-              {t("tl.gpsTrackingTitle")} - {store.name}
+              {t("deliveryHub.gps.title")} - {store.name}
             </h2>
           </div>
           <p className="text-xs text-slate-400 mb-4">
-            {t("tl.gpsTrackingDesc")}
+            {t("deliveryHub.gps.description")}
           </p>
           <GpsDashboard
             publicLinkId={store.slug}
@@ -161,6 +162,9 @@ export function DeliveryHubModule() {
           <TabsTrigger value="catalog">
             <LayoutTemplate className="h-4 w-4" /> {t("deliveryHub.tab.catalog")}
           </TabsTrigger>
+          <TabsTrigger value="inventory">
+            <Package className="h-4 w-4" /> {t("deliveryHub.tab.inventory")}
+          </TabsTrigger>
           <TabsTrigger value="qr">
             <QrCode className="h-4 w-4" /> {t("deliveryHub.tab.qr")}
           </TabsTrigger>
@@ -170,7 +174,7 @@ export function DeliveryHubModule() {
         </TabsList>
 
         <TabsContent value="orders">
-          <OrdersTab storeId={store.id} orders={orders} onOrdersChange={handleOrdersChange} token={token} products={products} onProductsChange={handleProductsChange} />
+          <OrdersTab storeId={store.id} orders={orders} onOrdersChange={handleOrdersChange} token={token} products={products} onProductsChange={handleProductsChange} store={store} />
         </TabsContent>
         <TabsContent value="catalog">
           <CatalogTab
@@ -180,6 +184,9 @@ export function DeliveryHubModule() {
             onProductsChange={handleProductsChange}
             token={token}
           />
+        </TabsContent>
+        <TabsContent value="inventory">
+          <InventoryTab store={store} token={token} />
         </TabsContent>
         <TabsContent value="qr">
           <QrTab store={store} />
