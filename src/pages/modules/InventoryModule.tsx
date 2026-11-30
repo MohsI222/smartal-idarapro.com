@@ -6,19 +6,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { 
-  Package, 
-  AlertTriangle, 
-  TrendingUp, 
-  Plus, 
-  Search, 
-  Edit, 
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Package,
+  AlertTriangle,
+  TrendingUp,
+  Plus,
+  Search,
+  Edit,
   Trash2,
   ChefHat,
   History,
-  Bell
+  Bell,
+  Upload,
+  FileText,
+  Check,
+  X,
+  Loader2
 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { useAuth } from "@/context/AuthContext";
 import {
   fetchIngredients,
   fetchRecipes,
@@ -29,15 +36,25 @@ import {
   type InventoryDashboardStats,
   type InventoryStockAlert,
 } from "@/lib/inventory/api";
+import { extractInventoryItemsFromFile, type InventoryImportItem } from "@/lib/inventoryDocumentImport";
+import { parseInventoryItemsToStockUpdates, parseInvoiceTextToStockUpdates, type ParsedStockUpdate } from "@/lib/inventory/importAnalyzer";
 
 export function InventoryModule() {
   const { t } = useI18n();
+  const { token } = useAuth();
   const [stats, setStats] = useState<InventoryDashboardStats | null>(null);
   const [ingredients, setIngredients] = useState<InventoryIngredient[]>([]);
   const [recipes, setRecipes] = useState<InventoryRecipe[]>([]);
   const [alerts, setAlerts] = useState<InventoryStockAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+
+  // Import document state
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [parsedUpdates, setParsedUpdates] = useState<ParsedStockUpdate[]>([]);
+  const [applyingUpdates, setApplyingUpdates] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -68,6 +85,72 @@ export function InventoryModule() {
     ing.barcode?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  // Import document functions
+  async function handleImportFile(file: File) {
+    try {
+      setImporting(true);
+      setImportFile(file);
+
+      // Extract items from file (structured data)
+      const items = await extractInventoryItemsFromFile(file, token);
+
+      // Parse and match with existing products using structured data
+      const updates = parseInventoryItemsToStockUpdates(items, ingredients);
+
+      setParsedUpdates(updates);
+    } catch (error) {
+      console.error("Error importing file:", error);
+      alert("Failed to import file. Please try again.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function applyStockUpdates() {
+    if (!token || parsedUpdates.length === 0) return;
+
+    try {
+      setApplyingUpdates(true);
+
+      // Generate unique operation ID to prevent double updates
+      const operationId = `import-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+      // Send updates to server
+      const response = await fetch("/api/inventory/batch-update-stock", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          operation_id: operationId,
+          updates: parsedUpdates.map(u => ({
+            ingredient_id: u.matchedProduct!.id,
+            new_stock: u.newStock,
+            delta: u.extractedQuantity,
+          })),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to update stock");
+      }
+
+      // Reload data
+      await loadData();
+
+      // Close dialog and reset
+      setImportDialogOpen(false);
+      setImportFile(null);
+      setParsedUpdates([]);
+    } catch (error) {
+      console.error("Error applying updates:", error);
+      alert("Failed to apply stock updates. Please try again.");
+    } finally {
+      setApplyingUpdates(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -87,10 +170,20 @@ export function InventoryModule() {
           <h1 className="text-3xl font-bold text-white">{t("inventory.title") || "Advanced Inventory"}</h1>
           <p className="text-slate-400 mt-1">{t("inventory.subtitle") || "Manage ingredients, recipes, and stock"}</p>
         </div>
-        <Button className="bg-gradient-to-r from-purple-600 to-pink-600">
-          <Plus className="h-4 w-4 mr-2" />
-          {t("inventory.addIngredient") || "Add Ingredient"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setImportDialogOpen(true)}
+            className="border-purple-600/50 hover:bg-purple-600/10"
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Import from Invoice
+          </Button>
+          <Button className="bg-gradient-to-r from-purple-600 to-pink-600">
+            <Plus className="h-4 w-4 mr-2" />
+            {t("inventory.addIngredient") || "Add Ingredient"}
+          </Button>
+        </div>
       </div>
 
       {/* Stats Cards */}
@@ -375,6 +468,171 @@ export function InventoryModule() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Import Document Dialog */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="bg-slate-900 border-slate-800 text-white max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5" />
+              Import Stock from Invoice/Document
+            </DialogTitle>
+          </DialogHeader>
+
+          {!importFile ? (
+            // File upload state
+            <div className="space-y-4">
+              <div className="border-2 border-dashed border-slate-700 rounded-lg p-8 text-center hover:border-purple-600 transition-colors">
+                <Upload className="h-12 w-12 mx-auto mb-4 text-slate-400" />
+                <p className="text-slate-300 mb-2">
+                  Upload your invoice or document (PDF, Excel, or Image)
+                </p>
+                <p className="text-sm text-slate-500 mb-4">
+                  Supported formats: PDF, XLSX, XLS, JPG, PNG
+                </p>
+                <input
+                  type="file"
+                  accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,image/*"
+                  capture="environment"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleImportFile(file);
+                  }}
+                  className="hidden"
+                  id="import-file-input"
+                />
+                <label htmlFor="import-file-input">
+                  <Button className="bg-purple-600 hover:bg-purple-700 w-full sm:w-auto">
+                    <Upload className="h-4 w-4 mr-2" />
+                    Select File
+                  </Button>
+                </label>
+              </div>
+            </div>
+          ) : importing ? (
+            // Processing state
+            <div className="flex flex-col items-center justify-center py-12">
+              <Loader2 className="h-12 w-12 animate-spin text-purple-600 mb-4" />
+              <p className="text-slate-300">Extracting and analyzing document...</p>
+            </div>
+          ) : parsedUpdates.length === 0 ? (
+            // No matches found
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 p-4 bg-yellow-900/20 border border-yellow-700 rounded-lg">
+                <AlertTriangle className="h-5 w-5 text-yellow-500" />
+                <div>
+                  <p className="text-yellow-300 font-medium">No matching products found</p>
+                  <p className="text-sm text-yellow-400">
+                    The document was processed but no products could be matched with your inventory.
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => {
+                  setImportFile(null);
+                  setParsedUpdates([]);
+                }}>
+                  Try Another File
+                </Button>
+                <Button onClick={() => setImportDialogOpen(false)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          ) : (
+            // Preview state
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-slate-300">
+                  Found {parsedUpdates.length} product(s) to update
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setImportFile(null);
+                    setParsedUpdates([]);
+                  }}
+                >
+                  Try Another File
+                </Button>
+              </div>
+
+              <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                {parsedUpdates.map((update, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between p-4 bg-slate-800 rounded-lg"
+                  >
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-sm text-slate-400">Invoice:</span>
+                        <span className="text-white font-medium">{update.invoiceItemName}</span>
+                        <Badge variant="outline" className="text-xs">
+                          {Math.round(update.matchConfidence * 100)}% match
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Check className="h-4 w-4 text-green-500" />
+                        <span className="text-white">{update.matchedProduct?.name}</span>
+                        {update.potentialMatches && update.potentialMatches.length > 1 && (
+                          <span className="text-xs text-yellow-400 ml-2">
+                            ({update.potentialMatches.length} similar products)
+                          </span>
+                        )}
+                      </div>
+                      {update.potentialMatches && update.potentialMatches.length > 1 && (
+                        <div className="text-xs text-slate-500 mb-2">
+                          Other matches: {update.potentialMatches.slice(1, 3).map(m => m.product.name).join(', ')}
+                          {update.potentialMatches.length > 3 && '...'}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-4 text-sm">
+                        <span className="text-slate-400">
+                          Current: <span className="text-white font-medium">{update.currentStock.toFixed(2)}</span>
+                        </span>
+                        <span className="text-purple-400">→</span>
+                        <span className="text-green-400">
+                          New: <span className="text-white font-medium">{update.newStock.toFixed(2)}</span>
+                        </span>
+                        <span className="text-slate-400">
+                          (+{update.extractedQuantity.toFixed(2)} extracted)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4 border-t border-slate-700">
+                <Button
+                  variant="outline"
+                  onClick={() => setImportDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={applyStockUpdates}
+                  disabled={applyingUpdates}
+                  className="bg-gradient-to-r from-purple-600 to-pink-600"
+                >
+                  {applyingUpdates ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Applying...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4 mr-2" />
+                      Apply Updates
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -364,58 +364,68 @@ export async function initDatabase(): Promise<void> {
             console.warn("[db] Could not create shift_reports table:", shiftReportsErr instanceof Error ? shiftReportsErr.message : shiftReportsErr);
           }
 
-          // Create demo products for demo store if they don't exist
+          // Create demo products for demo store if they don't exist (check first to avoid unnecessary writes)
           if (demoStoreId) {
             try {
-              const insertDemoProductsSql = `
-                INSERT INTO public.delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, in_stock, sort_order, stock_quantity, low_stock_threshold)
-                VALUES 
-                  (
-                    '00000000-0000-0000-0000-000000000002',
-                    $1,
-                    'برجر لحم مشوي فاخر',
-                    'أطباق رئيسية',
-                    'برجر لحم طازج مع جبنة وصلصة خاصة',
-                    45,
-                    60,
-                    'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=60',
-                    true,
-                    0,
-                    50,
-                    5
-                  ),
-                  (
-                    '00000000-0000-0000-0000-000000000003',
-                    $1,
-                    'بيتزا مارغريتا',
-                    'بيتزا',
-                    'عجينة رقيقة مع جبنة موزاريلا وصلصة طماطم طازجة',
-                    65,
-                    null,
-                    'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=60',
-                    true,
-                    1,
-                    30,
-                    5
-                  ),
-                  (
-                    '00000000-0000-0000-0000-000000000004',
-                    $1,
-                    'عصير طبيعي مثلج',
-                    'مشروبات',
-                    'عصير فواكه طازج بدون سكر مضاف',
-                    20,
-                    25,
-                    'https://images.unsplash.com/photo-1571091718767-18b5b1457add?auto=format&fit=crop&w=800&q=60',
-                    true,
-                    2,
-                    100,
-                    10
-                  )
-                ON CONFLICT (id) DO NOTHING
-              `;
-              await initPool.query(insertDemoProductsSql, [demoStoreId]);
-              console.log("[db] Created demo products");
+              const existingDemoProducts = await initPool.query(
+                "SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = ?",
+                [demoStoreId]
+              );
+              const count = Number(existingDemoProducts.rows[0]?.count || 0);
+              
+              if (count === 0) {
+                const insertDemoProductsSql = `
+                  INSERT INTO public.delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, in_stock, sort_order, stock_quantity, low_stock_threshold)
+                  VALUES 
+                    (
+                      '00000000-0000-0000-0000-000000000002',
+                      $1,
+                      'برجر لحم مشوي فاخر',
+                      'أطباق رئيسية',
+                      'برجر لحم طازج مع جبنة وصلصة خاصة',
+                      45,
+                      60,
+                      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=60',
+                      true,
+                      0,
+                      50,
+                      5
+                    ),
+                    (
+                      '00000000-0000-0000-0000-000000000003',
+                      $1,
+                      'بيتزا مارغريتا',
+                      'بيتزا',
+                      'عجينة رقيقة مع جبنة موزاريلا وصلصة طماطم طازجة',
+                      65,
+                      null,
+                      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=60',
+                      true,
+                      1,
+                      30,
+                      5
+                    ),
+                    (
+                      '00000000-0000-0000-0000-000000000004',
+                      $1,
+                      'عصير طبيعي مثلج',
+                      'مشروبات',
+                      'عصير فواكه طازج بدون سكر مضاف',
+                      20,
+                      25,
+                      'https://images.unsplash.com/photo-1571091718767-18b5b1457add?auto=format&fit=crop&w=800&q=60',
+                      true,
+                      2,
+                      100,
+                      10
+                    )
+                  ON CONFLICT (id) DO NOTHING
+                `;
+                await initPool.query(insertDemoProductsSql, [demoStoreId]);
+                console.log("[db] Created demo products");
+              } else {
+                console.log("[db] Demo products already exist, skipping creation");
+              }
             } catch (demoProductsErr) {
               console.warn("[db] Could not create demo products:", demoProductsErr instanceof Error ? demoProductsErr.message : demoProductsErr);
             }

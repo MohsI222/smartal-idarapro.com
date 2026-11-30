@@ -1752,9 +1752,9 @@ app.get("/api/me", authMiddleware, async (req, res) => {
 // These endpoints allow Super Admin to manage all data across all users
 app.get("/api/super-admin/inventory-products", authMiddleware, platformSettingsEditor, async (_req, res) => {
   try {
-    // Get all inventory products (bypass RLS) - optimized columns
+    // Get all inventory products (bypass RLS) - remove category column which may not exist
     const products = await db
-      .prepare(`SELECT id, user_id, name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url, category, updated_at FROM inventory_products ORDER BY name ASC`)
+      .prepare(`SELECT id, user_id, name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url, updated_at FROM inventory_products ORDER BY name ASC`)
       .all();
     res.json(products);
   } catch (error) {
@@ -6162,7 +6162,7 @@ app.post(
   }
 );
 
-/** استخراج أصناف جاهزة من صورة (GPT-4o vision) — JSON منسّق */
+/** استخراج أصناف من صورة باستخدام Tesseract.js (مجاني) */
 app.post(
   "/api/inventory/vision-extract-receipt",
   authMiddleware,
@@ -6184,15 +6184,28 @@ app.post(
       return;
     }
     try {
-      const items = await extractReceiptWithOpenAiVision(file.buffer, mime);
+      // Use Tesseract.js for free OCR
+      const Tesseract = require("tesseract.js");
+      const { createWorker } = Tesseract;
+      
+      const worker = await createWorker("ara+eng+fra");
+      const { data: { text } } = await worker.recognize(file.buffer);
+      await worker.terminate();
+      
+      // Parse the extracted text into simple items
+      const lines = text.split(/[\n\r]+/).filter(l => l.trim().length > 0);
+      const items = lines.map(line => {
+        const match = line.match(/(\d+(?:[.,]\d+)?)/);
+        const quantity = match ? parseFloat(match[1].replace(',', '.')) : 0;
+        const name = line.replace(match?.[0] || '', '').trim();
+        return { product_name: name, quantity, unit_price: 0 };
+      }).filter(item => item.name.length > 1 && item.quantity > 0);
+      
       res.json({ items });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "فشل الرؤية";
-      if (msg === "no_key") {
-        res.status(503).json({ error: "مفتاح OpenAI غير مضبوط — OPENAI_API_KEY" });
-        return;
-      }
-      res.status(500).json({ error: msg });
+      console.error("[Vision OCR Error]", e);
+      // Return empty items instead of 503, allowing client-side OCR to handle it
+      res.json({ items: [], error: "OCR failed, client-side processing recommended" });
     }
   }
 );

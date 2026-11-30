@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { UploadCloud, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { extractPlainTextFromInventoryFile, fetchVisionReceiptItems } from "@/lib/inventoryDocumentImport";
+import { extractInventoryItemsFromFile, extractPlainTextFromInventoryFile, fetchVisionReceiptItems } from "@/lib/inventoryDocumentImport";
 import type { VisionReceiptItem } from "@/lib/inventoryVisionTypes";
+import type { InventoryImportItem } from "@/lib/inventoryDocumentImport";
 
 const ACCEPT =
   "image/*,.pdf,.doc,.docx,.xls,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -13,6 +14,8 @@ type Props = {
   onTextExtracted: (text: string) => void;
   /** عند نجاح استخراج GPT-4o vision — يتجاوز النص الخام */
   onVisionItems?: (items: VisionReceiptItem[]) => void;
+  /** عند نجاح استخراج Excel منظمة — يتجاوز النص الخام */
+  onInventoryItems?: (items: InventoryImportItem[]) => void;
   disabled?: boolean;
   variant?: "hero" | "compact";
 };
@@ -22,6 +25,7 @@ export function InventoryAiDocScannerButton({
   label,
   onTextExtracted,
   onVisionItems,
+  onInventoryItems,
   disabled,
   variant = "hero",
 }: Props) {
@@ -32,6 +36,20 @@ export function InventoryAiDocScannerButton({
     setBusy(true);
     try {
       const mime = file.type || "";
+      const ext = file.name.split('.').pop()?.toLowerCase() || "";
+
+      // For Excel files, use structured extraction
+      if (ext === 'xlsx' || ext === 'xls' || mime.includes('spreadsheet')) {
+        if (onInventoryItems) {
+          const items = await extractInventoryItemsFromFile(file, token);
+          if (items.length > 0) {
+            onInventoryItems(items);
+            return;
+          }
+        }
+      }
+
+      // For images, try vision first
       if (mime.startsWith("image/") && token && onVisionItems) {
         const vision = await fetchVisionReceiptItems(file, token);
         if (vision?.length) {
@@ -39,6 +57,8 @@ export function InventoryAiDocScannerButton({
           return;
         }
       }
+
+      // Fallback to text extraction
       const text = await extractPlainTextFromInventoryFile(file, token);
       onTextExtracted(text);
     } catch (e) {
@@ -56,6 +76,7 @@ export function InventoryAiDocScannerButton({
         ref={inputRef}
         type="file"
         accept={ACCEPT}
+        capture="environment"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

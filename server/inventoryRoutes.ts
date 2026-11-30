@@ -79,13 +79,16 @@ function setTenantId(req: Request, res: Response, next: express.NextFunction) {
 
   const userId = verified.sub;
   (req as any).userId = userId; // Also set userId for compatibility
-  
+
   // Use user_id as tenant_id for proper isolation
   // Each user sees only their own inventory data
   req.headers['x-tenant-id'] = userId;
 
   next();
 }
+
+// Alias for authMiddleware compatibility
+const authMiddleware = setTenantId;
 
 router.use(setTenantId);
 
@@ -966,6 +969,138 @@ router.post('/orders/:orderId/deduct-stock', async (req: Request, res: Response)
   } catch (error) {
     console.error('[Inventory] Error deducting stock for order:', error);
     res.status(500).json({ error: 'Failed to deduct stock' });
+  }
+});
+
+// ============================================================
+// BATCH STOCK UPDATE FROM INVOICE IMPORT
+// ============================================================
+
+// Track ongoing operations to prevent double updates
+const ongoingOperations = new Map<string, boolean>();
+
+router.post('/batch-update-stock', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).userId;
+    const { operation_id, updates } = req.body as {
+      operation_id: string;
+      updates: Array<{
+        ingredient_id: string;
+        new_stock: number;
+        delta: number;
+      }>;
+    };
+
+    if (!operation_id || !Array.isArray(updates) || updates.length === 0) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+
+    // Check if this operation is already in progress (prevent double updates)
+    if (ongoingOperations.has(operation_id)) {
+      res.status(409).json({ error: 'Operation already in progress' });
+      return;
+    }
+
+    // Lock this operation
+    ongoingOperations.set(operation_id, true);
+
+    try {
+      const pool = getPool();
+
+      // Get tenant_id for the user
+      const tenantResult = await pool.query(
+        'SELECT id FROM tenants WHERE user_id = $1 LIMIT 1',
+        [userId]
+      );
+
+      if (tenantResult.rows.length === 0) {
+        res.status(404).json({ error: 'Tenant not found' });
+        return;
+      }
+
+      const tenantId = tenantResult.rows[0].id;
+
+      // Process each update
+      for (const update of updates) {
+        const { ingredient_id, new_stock, delta } = update;
+
+        // Get current stock
+        const currentResult = await pool.query(
+          'SELECT current_stock FROM inventory_ingredients WHERE id = $1 AND tenant_id = $2',
+          [ingredient_id, tenantId]
+        );
+
+        if (currentResult.rows.length === 0) {
+          console.warn(`[Inventory Import] Ingredient ${ingredient_id} not found for tenant ${tenantId}`);
+          continue;
+        }
+
+        const currentStock = currentResult.rows[0].current_stock;
+
+        // Update stock
+        await pool.query(
+          `UPDATE inventory_ingredients
+           SET current_stock = $1, updated_at = NOW()
+           WHERE id = $2 AND tenant_id = $3`,
+          [new_stock, ingredient_id, tenantId]
+        );
+
+        // Create stock movement
+        await pool.query(
+          `INSERT INTO inventory_stock_movements
+           (tenant_id, ingredient_id, movement_type, quantity, unit_id,
+            reference_type, reference_id, reason, previous_stock, new_stock, performed_by)
+           VALUES ($1, $2, 'addition', $3, (SELECT unit_id FROM inventory_ingredients WHERE id = $2),
+            'invoice_import', $4, 'Imported from invoice', $5, $6, $7)`,
+          [
+            tenantId,
+            ingredient_id,
+            delta,
+            operation_id,
+            currentStock,
+            new_stock,
+            userId
+          ]
+        );
+
+        // Check for alerts
+        const ingredientResult = await pool.query(
+          'SELECT min_stock_threshold FROM inventory_ingredients WHERE id = $1',
+          [ingredient_id]
+        );
+
+        if (ingredientResult.rows.length > 0) {
+          const threshold = ingredientResult.rows[0].min_stock_threshold || 0;
+          if (new_stock <= threshold) {
+            await pool.query(
+              `INSERT INTO inventory_stock_alerts
+               (tenant_id, ingredient_id, alert_type, current_stock, threshold)
+               VALUES ($1, $2, $3, $4, $5)`,
+              [
+                tenantId,
+                ingredient_id,
+                new_stock <= 0 ? 'out_of_stock' : 'low_stock',
+                new_stock,
+                threshold
+              ]
+            );
+          }
+        }
+      }
+
+      res.json({
+        success: true,
+        message: `Updated ${updates.length} products successfully`,
+        updated_count: updates.length
+      });
+    } finally {
+      // Release the lock
+      ongoingOperations.delete(operation_id);
+    }
+  } catch (error) {
+    console.error('[Inventory] Error in batch stock update:', error);
+    res.status(500).json({ error: 'Failed to update stock' });
   }
 });
 

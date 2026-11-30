@@ -67,7 +67,7 @@ import { ProcessingBar } from "@/components/ProcessingBar";
 import { lookupBarcodeWithPrice } from "@/lib/barcodeGlobalLookup";
 import { MiniCalculatorDialog } from "@/components/MiniCalculatorDialog";
 import { InventoryAiDocScannerButton } from "@/components/InventoryAiDocScannerButton";
-import { extractPlainTextFromInventoryFile } from "@/lib/inventoryDocumentImport";
+import { extractPlainTextFromInventoryFile, extractInventoryItemsFromFile, type InventoryImportItem } from "@/lib/inventoryDocumentImport";
 import type { VisionReceiptItem } from "@/lib/inventoryVisionTypes";
 import { todayIsoLocal } from "@/lib/todayIso";
 import {
@@ -190,27 +190,29 @@ type InventoryImportKey =
   | "unit_price"
   | "cost_price"
   | "stock_pieces"
+  | "cartons"
   | "expiry_date"
   | "low_stock_alert";
 
 const IMPORT_FALLBACK_INDEX: Record<InventoryImportKey, number> = {
   name: 0,
-  sku: 1,
+  sku: -1, // No fallback - only use actual SKU/barcode column
   retail_type: 2,
-  unit_kind: 3,
-  pieces_per_carton: 4,
-  unit_price: 5,
-  cost_price: 6,
-  stock_pieces: 7,
-  expiry_date: 8,
-  low_stock_alert: 9,
+  unit_kind: 1, // Unit type is column 1
+  pieces_per_carton: 2,
+  unit_price: 3,
+  cost_price: 4,
+  stock_pieces: 5, // pcs column
+  cartons: 6,
+  expiry_date: 7,
+  low_stock_alert: 8,
 };
 
 const IMPORT_HEADER_ALIASES: Record<InventoryImportKey, string[]> = {
-  name: ["name", "product", "item", "designation", "produit", "الصنف", "المنتج", "الاسم"],
-  sku: ["sku", "barcode", "bar code", "code", "reference", "référence", "كود", "باركود", "المرجع"],
+  name: ["name", "product", "item", "designation", "produit", "الصنف", "المنتج", "الاسم", "اسم الصنف"],
+  sku: ["sku", "barcode", "bar code", "code", "reference", "référence", "كود", "باركود", "المرجع", "الرقم"],
   retail_type: ["sector", "retail_type", "retail type", "activity", "activité", "قطاع", "النشاط"],
-  unit_kind: ["unit_kind", "unit kind", "unit", "kind", "unité", "وحدة", "نوع الوحدة"],
+  unit_kind: ["unit_kind", "unit kind", "unit", "kind", "unité", "وحدة", "نوع الوحدة", "الوحدة"],
   pieces_per_carton: [
     "ppc",
     "pieces_per_carton",
@@ -223,7 +225,7 @@ const IMPORT_HEADER_ALIASES: Record<InventoryImportKey, string[]> = {
   ],
   unit_price: ["unit_price", "unit price", "price", "prix", "ثمن", "السعر"],
   cost_price: ["cost_price", "cost price", "cost", "coût", "تكلفة", "ثمن الشراء"],
-  stock_pieces: ["stock_pieces", "stock pieces", "stock", "quantity", "qty", "quantité", "مخزون", "الكمية"],
+  stock_pieces: ["stock_pieces", "stock pieces", "stock", "quantity", "qty", "quantité", "مخزون", "الكمية", "pcs", "حبة", "القيمة", "قيمة", "القيمة (وحدة)"],
   expiry_date: ["expiry_date", "expiry", "expiration", "date expiration", "صلاحية", "انتهاء"],
   low_stock_alert: ["low_stock_alert", "low stock", "alert", "seuil", "تنبيه", "حد أدنى"],
 };
@@ -313,7 +315,12 @@ function isBarcodeLike(value: string): boolean {
 function productIdentityFromCells(nameCell: SheetCell, skuCell: SheetCell, fallbackIndex: number) {
   const rawName = textCell(nameCell).slice(0, 240);
   const rawSku = textCell(skuCell).slice(0, 120);
-  const sku = rawSku || (isBarcodeLike(rawName) ? rawName.slice(0, 120) : "");
+  
+  // Don't use generic unit names as SKU (Piece, قطعة, etc.)
+  const genericUnits = ["piece", "قطعة", "piece", "unit", "وحدة", "kg", "كغ", "liter", "لتر", "gram", "غرام"];
+  const isGenericUnit = genericUnits.includes(rawSku.toLowerCase());
+  
+  const sku = (rawSku && !isGenericUnit) ? rawSku : (isBarcodeLike(rawName) ? rawName.slice(0, 120) : "");
   const name = rawName || (sku ? `Product ${sku}` : `Product ${fallbackIndex + 1}`);
   return { name, sku };
 }
@@ -1977,6 +1984,19 @@ export function InventoryPosModule() {
     [productsLite, quickUnit, t, applyPosVisionItems]
   );
 
+  const applyPosInventoryItems = useCallback(
+    (items: InventoryImportItem[]) => {
+      // Convert InventoryImportItem to VisionReceiptItem format
+      const visionItems: VisionReceiptItem[] = items.map(item => ({
+        product_name: item.name,
+        quantity: item.quantity,
+        unit_price: 0, // Will be filled from catalog match
+      }));
+      void applyPosVisionItems(visionItems);
+    },
+    [applyPosVisionItems]
+  );
+
   const applyStockOcrText = useCallback(
     async (text: string): Promise<void> => {
       const rows = parseStockRowsFromPlainText(text, productsLite);
@@ -3330,6 +3350,7 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
                   label={t("inv.aiDocScanner")}
                   onTextExtracted={applyPosOcrText}
                   onVisionItems={(items) => void applyPosVisionItems(items)}
+                  onInventoryItems={applyPosInventoryItems}
                 />
                 <p className="text-[10px] text-slate-600 text-center lg:text-end leading-snug">
                   {t("inv.aiDocScannerHintPos")}
