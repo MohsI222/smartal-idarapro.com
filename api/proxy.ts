@@ -29,11 +29,15 @@ export default async function handler(req, res) {
       });
     }
 
+    console.log(`[Proxy] Body length: ${body ? body.length : 0}`);
+
     const response = await fetch(targetUrl, {
       method: req.method,
       headers: headers,
       body: body,
     });
+
+    console.log(`[Proxy] Response status: ${response.status}`);
 
     // Copy status and headers
     res.status(response.status);
@@ -43,6 +47,7 @@ export default async function handler(req, res) {
 
     // Get full response and send
     const responseBody = await response.text();
+    console.log(`[Proxy] Response body length: ${responseBody.length}`);
     res.send(responseBody);
   } catch (error) {
     console.error('[Proxy] Error:', error);
