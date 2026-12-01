@@ -91,7 +91,7 @@ export async function customDomainMiddleware(
         FROM delivery_hub_stores
         WHERE custom_domain = ?
       `)
-      .get(normalizedHost) as { id: string; slug: string; name: string } | undefined;
+      .get(normalizedHost) as unknown as { id: string; slug: string; name: string } | undefined;
 
     // Cache the result
     customDomainCache.set(normalizedHost, store || null);
