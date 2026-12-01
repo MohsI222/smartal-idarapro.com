@@ -9,10 +9,10 @@ export default async function handler(req, res) {
 
   try {
     // Copy headers except host
-    const headers = new Headers();
+    const headers = {};
     for (const [key, value] of Object.entries(req.headers)) {
       if (key !== 'host') {
-        headers.set(key, value);
+        headers[key] = value;
       }
     }
 
@@ -39,8 +39,16 @@ export default async function handler(req, res) {
     });
 
     res.status(response.status);
-    const responseBody = await response.text();
-    res.send(responseBody);
+    
+    // Handle response body
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const responseBody = await response.json();
+      res.json(responseBody);
+    } else {
+      const responseBody = await response.text();
+      res.send(responseBody);
+    }
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error.message });
