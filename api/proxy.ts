@@ -1,16 +1,59 @@
 /**
- * Vercel Serverless API Entry - Import full Express app
+ * Vercel Serverless Proxy - Simple fetch-based proxy to Render
  */
-import { initDatabase } from "../server/db";
-import app from "../server/index";
+const RENDER_BACKEND = 'https://smartal-idarapro-com.onrender.com';
 
-// Initialize database on Vercel (serverless) - fire and forget
-// initDatabase has internal promise caching to prevent multiple calls
-initDatabase()
-  .then(() => console.log("[api/proxy.ts] Database initialized successfully"))
-  .catch((err) => console.error("[api/proxy.ts] Failed to initialize database:", err));
+export default async function handler(req, res) {
+  const { pathname, search } = new URL(req.url, `http://${req.headers.host}`);
+  const targetUrl = `${RENDER_BACKEND}${pathname}${search}`;
 
-// Vercel requires the app to be exported as default
-export default app;
+  console.log(`[Proxy] ${req.method} ${pathname} -> ${targetUrl}`);
+
+  try {
+    // Simple headers copy
+    const headers = {};
+    for (const [key, value] of Object.entries(req.headers)) {
+      if (key !== 'host' && key !== 'content-length') {
+        headers[key] = value;
+      }
+    }
+
+    // Get body
+    let body = null;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const chunks = [];
+      for await (const chunk of req) {
+        chunks.push(chunk);
+      }
+      body = Buffer.concat(chunks);
+    }
+
+    const response = await fetch(targetUrl, {
+      method: req.method,
+      headers: headers,
+      body: body,
+    });
+
+    // Copy status and headers
+    res.status(response.status);
+    response.headers.forEach((value, key) => {
+      res.setHeader(key, value);
+    });
+
+    // Stream response
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(decoder.decode(value, { stream: true }));
+    }
+    res.end();
+  } catch (error) {
+    console.error('[Proxy] Error:', error);
+    res.status(502).json({ error: 'Bad Gateway', message: error.message });
+  }
+}
 
 
