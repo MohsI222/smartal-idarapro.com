@@ -18,14 +18,15 @@ export default async function handler(req, res) {
       }
     }
 
-    // Get body
+    // Get body using promises
     let body = null;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      const chunks = [];
-      for await (const chunk of req) {
-        chunks.push(chunk);
-      }
-      body = Buffer.concat(chunks);
+      body = await new Promise((resolve) => {
+        const chunks = [];
+        req.on('data', chunk => chunks.push(chunk));
+        req.on('end', () => resolve(Buffer.concat(chunks)));
+        req.on('error', () => resolve(Buffer.alloc(0)));
+      });
     }
 
     const response = await fetch(targetUrl, {
@@ -40,16 +41,9 @@ export default async function handler(req, res) {
       res.setHeader(key, value);
     });
 
-    // Stream response
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      res.write(decoder.decode(value, { stream: true }));
-    }
-    res.end();
+    // Get full response and send
+    const responseBody = await response.text();
+    res.send(responseBody);
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error.message });
