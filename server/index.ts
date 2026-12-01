@@ -7735,7 +7735,7 @@ app.get("/api/events", async (req, res) => {
         res.status(401).json({ error: "Invalid token" });
         return;
       }
-      userId = posTokenData.user_id;
+      userId = (posTokenData as { user_id: string }).user_id;
     }
   } catch (error) {
     // If JWT verification fails, try POS Agent token
@@ -7748,7 +7748,7 @@ app.get("/api/events", async (req, res) => {
         res.status(401).json({ error: "Invalid token" });
         return;
       }
-      userId = posTokenData.user_id;
+      userId = (posTokenData as { user_id: string }).user_id;
     } catch (dbError) {
       console.error("[SSE] Invalid token:", error);
       res.status(401).json({ error: "Invalid token" });

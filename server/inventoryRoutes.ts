@@ -625,7 +625,7 @@ router.get('/recipes/:id/cost', async (req: Request, res: Response) => {
       recipe_name: recipe.rows[0].product_name,
       serves: recipe.rows[0].serves,
       cost_per_serving: totalCost / recipe.rows[0].serves,
-      total_cost,
+      totalCost,
       breakdown,
     });
   } catch (error) {

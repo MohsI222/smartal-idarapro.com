@@ -83,21 +83,15 @@ export async function customDomainMiddleware(
     return;
   }
 
-  // Check if it's a custom domain with timeout
+  // Check if it's a custom domain
   try {
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error("Custom domain check timeout")), 1000);
-    });
-
-    const dbPromise = db
+    const store = db
       .prepare(`
         SELECT id, slug, name
         FROM delivery_hub_stores
         WHERE custom_domain = ?
       `)
       .get(normalizedHost) as { id: string; slug: string; name: string } | undefined;
-
-    const store = await Promise.race([dbPromise, timeoutPromise]) as { id: string; slug: string; name: string } | undefined;
 
     // Cache the result
     customDomainCache.set(normalizedHost, store || null);
