@@ -5,7 +5,8 @@
   "installCommand": "npm install",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includedFiles": ["server/**"]
     }
   },
   "rewrites": [

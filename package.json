@@ -41,6 +41,7 @@
     "@react-pdf/renderer": "^4.6.1",
     "@supabase/supabase-js": "^2.117.2",
     "@tailwindcss/vite": "^4.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
     "arabic-persian-reshaper": "^1.0.1",
@@ -90,6 +91,7 @@
     "tesseract.js": "^5.1.1",
     "tsx": "^4.19.2",
     "uuid": "^11.0.4",
+    "vite": "^6.0.7",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -104,13 +106,11 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@types/uuid": "^10.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "imagemin": "^9.0.1",
     "imagemin-mozjpeg": "^10.0.0",
     "imagemin-pngquant": "^10.0.0",
     "imagemin-svgo": "^12.0.0",
-    "typescript": "~5.7.2",
-    "vite": "^6.0.7"
+    "typescript": "~5.7.2"
   }
 }

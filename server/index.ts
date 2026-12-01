@@ -7821,7 +7821,7 @@ const PORT = Number(process.env.PORT ?? 4000);
     await migrateGpsAndRelatedTables();
     await migrateDeliveryHubOrderFields();
     await initializeLoyaltyPoints();
-    await initializeSupabaseStorage(); // Initialize Supabase Storage bucket
+    // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
     await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
 
     // Always listen on PORT for all platforms (Render, Vercel, local)

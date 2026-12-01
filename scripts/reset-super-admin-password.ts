@@ -2,6 +2,7 @@
  * Reset Super Admin password manually
  * Run with: npx tsx scripts/reset-super-admin-password.ts
  */
+/// <reference types="node" />
 import "dotenv/config";
 import { db } from "../server/db.js";
 import { hashPassword } from "../server/crypto.js";
@@ -23,7 +24,7 @@ async function resetPassword() {
 
     await db
       .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
-      .run(newHash, user.id);
+      .run(newHash, user!.id);
 
     console.log("✅ Password reset successfully for:", SUPER_ADMIN_EMAIL);
     console.log("📧 Email:", SUPER_ADMIN_EMAIL);
