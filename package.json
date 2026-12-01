@@ -8,7 +8,7 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:client": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "build": "vite build",
+    "build": "npx vite build",
     "build:server": "tsc",
     "start": "node dist/server/index.js",
     "start:backend": "tsx server/index.ts",
