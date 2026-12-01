@@ -16,7 +16,16 @@ export default async function handler(req, res) {
       }
     }
 
-    const body = req.method !== 'GET' && req.method !== 'HEAD' ? await req.text() : undefined;
+    // Handle body for POST/PUT/PATCH
+    let body = undefined;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      body = await new Promise((resolve, reject) => {
+        let data = '';
+        req.on('data', chunk => data += chunk);
+        req.on('end', () => resolve(data));
+        req.on('error', reject);
+      });
+    }
 
     const response = await fetch(targetUrl, {
       method: req.method,
