@@ -22,7 +22,7 @@
     "optimize:images": "node scripts/optimize-images.js"
   },
   "engines": {
-    "node": "22.x"
+    "node": ">=20.x"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
