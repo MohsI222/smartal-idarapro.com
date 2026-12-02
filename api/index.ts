@@ -7,11 +7,30 @@
 import { initDatabase } from "../server/db";
 import app from "../server/index";
 
-// Initialize database on Vercel (serverless) - fire and forget
-// initDatabase has internal promise caching to prevent multiple calls
-initDatabase()
-  .then(() => console.log("[api/index.ts] Database initialized successfully"))
-  .catch((err) => console.error("[api/index.ts] Failed to initialize database:", err));
+// Initialize database on Vercel (serverless) - MUST complete before handling requests
+// This ensures the database is ready before the serverless function accepts any request
+let dbInitialized = false;
+let dbInitPromise: Promise<void> | null = null;
 
-// Vercel requires the app to be exported as default
-export default app;
+async function ensureDatabaseInitialized(): Promise<void> {
+  if (dbInitialized) return;
+  if (!dbInitPromise) {
+    dbInitPromise = initDatabase()
+      .then(() => {
+        dbInitialized = true;
+        console.log("[api/index.ts] Database initialized successfully");
+      })
+      .catch((err) => {
+        console.error("[api/index.ts] Failed to initialize database:", err);
+        dbInitPromise = null;
+        throw err;
+      });
+  }
+  await dbInitPromise;
+}
+
+// Wrap the app to ensure database is initialized before handling requests
+export default async function handler(req: any, res: any) {
+  await ensureDatabaseInitialized();
+  return app(req, res);
+}
