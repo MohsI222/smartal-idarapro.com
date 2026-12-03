@@ -4,33 +4,33 @@ services:
     env: node
     plan: free
     buildCommand: npm install
-    startCommand: npm run start:backend
+    startCommand: npx tsx server/index.ts
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 10000
-      - key: RENDER_DEPLOY
-        value: "true"
       - key: DATABASE_URL
-        sync: false
+        value: postgresql://postgres.ihteylplpdtxdpqxafrq:smartalidara2026@aws-1-eu-west-3.pooler.supabase.com:6543/postgres?sslmode=require
+      - key: DIRECT_URL
+        value: postgresql://postgres.ihteylplpdtxdpqxafrq:smartalidara2026@aws-1-eu-west-3.pooler.supabase.com:6543/postgres?sslmode=require
       - key: SUPABASE_URL
-        sync: false
+        value: https://ihteylplpdtxdpqxafrq.supabase.co
       - key: SUPABASE_ANON_KEY
-        sync: false
+        value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlodGV5bHBscGR0eGRwcXhhZnJxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwOTk3ODQsImV4cCI6MjA5MTY3NTc4NH0.ZbFycMjVp6LKKbFZOO5OXAOLlheq3QEPilodFT12dUI
       - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
+        value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlodGV5bHBscGR0eGRwcXhhZnJxIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NjA5OTc4NCwiZXhwIjoyMDkxNjc1Nzg0fQ.T7h-ncmdDm9VkkeRVsOGgk0PxMuGcgsfpGiDankR1r0
       - key: JWT_SECRET
-        sync: false
+        value: change-me-in-production-please-use-a-long-random-string
       - key: CLOUDINARY_URL
-        sync: false
+        value: cloudinary://948188383826511:-rRGz5CT3qC-kViD21BsTpNmVAo@goibxhzl
       - key: SUPER_ADMIN_EMAIL
-        sync: false
+        value: lahcenm534@gmail.com
       - key: SUPER_ADMIN_PASSWORD
-        sync: false
+        value: Mohsin1978@
       - key: SUPER_ADMIN_NAME
-        sync: false
+        value: LAHCEN EL MOUTAOUAKIL
       - key: SUPER_ADMIN_WHATSAPP
-        sync: false
+        value: +212780290270
       - key: PUBLIC_APP_URL
-        sync: false
+        value: https://www.smartal-idarapro.com
