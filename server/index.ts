@@ -7809,6 +7809,11 @@ app.get("/api/events", async (req, res) => {
 
 const PORT = Number(process.env.PORT ?? 4000);
 
+// Health check route for Render and general monitoring
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
 // Run migrations (both local and Vercel)
 (async () => {
   try {
