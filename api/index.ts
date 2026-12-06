@@ -5,41 +5,34 @@
 import './server/loadEnv.js';
 import 'express-async-errors';
 
-// Lazy initialization - only run once
-let isInitialized = false;
+// Lazy initialization
+let app: any = null;
 let initPromise: Promise<void> | null = null;
 
 async function ensureInitialized() {
-  if (isInitialized) return;
+  if (app) return app;
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    try {
-      const { initializeServer } = await import('../server/index.ts');
-      await initializeServer();
-      isInitialized = true;
-    } catch (error) {
-      console.error("[Vercel] Initialization failed:", error);
-      throw error;
-    }
+    const serverModule = await import('../server/index.ts');
+    const { initializeServer } = serverModule;
+    await initializeServer();
+    app = serverModule.default;
   })();
 
-  return initPromise;
-}
-
-// Import the Express app and wrap it for Vercel
-let app: any = null;
-
-async function getApp() {
-  await ensureInitialized();
-  if (!app) {
-    app = (await import('../server/index.ts')).default;
-  }
+  await initPromise;
   return app;
 }
 
-// Vercel will call this function for each request
+// Vercel handler - wrap Express app
 export default async function handler(req: any, res: any) {
-  const expressApp = await getApp();
-  return expressApp(req, res);
+  const expressApp = await ensureInitialized();
+  
+  // Use Express to handle the request
+  return new Promise((resolve, reject) => {
+    expressApp(req, res, (err: any) => {
+      if (err) return reject(err);
+      resolve(res);
+    });
+  });
 }
