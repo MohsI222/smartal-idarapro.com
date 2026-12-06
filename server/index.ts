@@ -7791,36 +7791,8 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
-// Run migrations (only for local/Render, NOT for Vercel serverless)
-// Vercel serverless handles database initialization in api/index.ts
-if (!process.env.VERCEL) {
-  (async () => {
-    try {
-      await initDatabase();
-      await migrateDeliveryHubStockFields();
-      await migrateDeliveryHubStoreFields();
-      await migratePosAgentCheckFields();
-      await migrateInventoryUpdatedAt();
-      await migrateAutoRealEstateDateFields();
-      await migrateGpsAndRelatedTables();
-      await migrateDeliveryHubOrderFields();
-      await initializeLoyaltyPoints();
-      // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
-      await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
-
-      // Always listen on PORT for all platforms (Render, local)
-      app.listen(PORT, () => {
-        console.log(`Smart Al-Idara Pro API http://localhost:${PORT}`);
-      });
-    } catch (error) {
-      console.error("Failed to initialize database:", error);
-      process.exit(1);
-    }
-  })();
-}
-
-// Export initialization function for Vercel serverless
-export async function initializeServer() {
+// Run migrations on startup (for local and Render)
+(async () => {
   try {
     await initDatabase();
     await migrateDeliveryHubStockFields();
@@ -7833,12 +7805,13 @@ export async function initializeServer() {
     await initializeLoyaltyPoints();
     // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
     await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
-    console.log("[Vercel Serverless] Database initialized successfully");
-  } catch (error) {
-    console.error("[Vercel Serverless] Failed to initialize database:", error);
-    throw error;
-  }
-}
 
-// Export for Vercel serverless
-export default app;
+    // Listen on PORT
+    app.listen(PORT, () => {
+      console.log(`Smart Al-Idara Pro API http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error("Failed to initialize database:", error);
+    process.exit(1);
+  }
+})();
