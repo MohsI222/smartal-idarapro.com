@@ -23,16 +23,22 @@ export default async function handler(req: any, res: any) {
 
     console.log(`[Proxy] Response status: ${response.status}`);
 
+    // Set status
     res.status(response.status);
-    response.headers.forEach((value, key) => {
-      if (key !== 'transfer-encoding' && key !== 'connection') {
-        res.setHeader(key, value);
-      }
-    });
 
+    // Copy important headers
+    const contentType = response.headers.get('content-type');
+    if (contentType) res.setHeader('content-type', contentType);
+
+    // Get and send response
     const text = await response.text();
-    console.log(`[Proxy] Response body length: ${text.length}`);
-    res.send(text);
+    console.log(`[Proxy] Response body length: ${text.length}, content-type: ${contentType}`);
+    
+    if (contentType && contentType.includes('application/json')) {
+      res.json(JSON.parse(text));
+    } else {
+      res.send(text);
+    }
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
