@@ -10,34 +10,13 @@ export default async function handler(req: any, res: any) {
   console.log(`[Proxy] ${req.method} ${pathname} -> ${targetUrl}`);
 
   try {
-    // Copy headers (exclude host)
-    const headers: Record<string, string> = {};
-    for (const [key, value] of Object.entries(req.headers)) {
-      if (key !== 'host' && typeof value === 'string') {
-        headers[key] = value;
-      }
-    }
-
-    // Get request body
-    let body = null;
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      body = await new Promise<Buffer>((resolve) => {
-        const chunks: Buffer[] = [];
-        req.on('data', chunk => chunks.push(chunk));
-        req.on('end', () => resolve(Buffer.concat(chunks)));
-        req.on('error', () => resolve(Buffer.alloc(0)));
-      });
-    }
-
     const response = await fetch(targetUrl, {
       method: req.method,
-      headers: headers,
-      body: body,
+      headers: req.headers as HeadersInit,
     });
 
     console.log(`[Proxy] Response status: ${response.status}`);
 
-    // Copy status and headers
     res.status(response.status);
     response.headers.forEach((value, key) => {
       if (key !== 'transfer-encoding' && key !== 'connection') {
@@ -45,21 +24,9 @@ export default async function handler(req: any, res: any) {
       }
     });
 
-    // Stream response body
-    const reader = response.body?.getReader();
-    if (reader) {
-      const decoder = new TextDecoder();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        res.write(decoder.decode(value, { stream: true }));
-      }
-      res.end();
-    } else {
-      const text = await response.text();
-      console.log(`[Proxy] Response body length: ${text.length}`);
-      res.send(text);
-    }
+    const text = await response.text();
+    console.log(`[Proxy] Response body length: ${text.length}`);
+    res.send(text);
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
