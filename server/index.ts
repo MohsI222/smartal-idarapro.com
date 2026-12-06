@@ -853,7 +853,6 @@ app.get("/api/health", (_req, res) => {
 
 app.get("/api/health/db", async (_req, res, next) => {
   try {
-    await ensureDbReady();
     await db.prepare("SELECT 1 AS o").get();
     res.json({ ok: true, db: true });
   } catch (e) {

@@ -46,17 +46,10 @@ export default async function handler(req: any, res: any) {
     });
 
     // Send response body
-    const contentType = response.headers.get('content-type') || '';
-    if (contentType.includes('application/json')) {
-      const responseBody = await response.json();
-      console.log(`[Proxy] Response JSON keys:`, Object.keys(responseBody || {}));
-      res.json(responseBody);
-    } else {
-      const responseBody = await response.text();
-      console.log(`[Proxy] Response body length: ${responseBody.length}`);
-      res.send(responseBody);
-    }
-    res.end();
+    const responseBody = await response.text();
+    console.log(`[Proxy] Response body length: ${responseBody.length}, first 100 chars:`, responseBody.substring(0, 100));
+    res.status(response.status);
+    res.send(responseBody);
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
