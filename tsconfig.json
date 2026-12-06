@@ -21,8 +21,7 @@
     "paths": { "@/*": ["./src/*"] },
     "outDir": "./dist",
     "allowJs": true,
-    "checkJs": false,
-    "ignoreDeprecations": "6.0"
+    "checkJs": false
   },
   "include": ["server"],
   "exclude": ["node_modules", "dist", "api"],

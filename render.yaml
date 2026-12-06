@@ -3,7 +3,7 @@ services:
     name: smart-al-idara-pro-backend
     env: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm run build:prod
     startCommand: npm run start
     envVars:
       - key: NODE_ENV
