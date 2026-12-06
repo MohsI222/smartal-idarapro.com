@@ -804,30 +804,8 @@ app.use(cors(createProductionCorsOptions()));
 // Custom domain middleware for Delivery Hub stores
 app.use(customDomainMiddleware);
 
-// Ensure database is initialized before handling requests (especially on Vercel)
-let dbReadyPromise: Promise<void> | null = null;
-
-async function ensureDbReady(): Promise<void> {
-  if (!dbReadyPromise) {
-    dbReadyPromise = (async () => {
-      await initDatabase();
-      await ensureSuperAdmin();
-    })().catch((e) => {
-      dbReadyPromise = null;
-      throw e;
-    });
-  }
-  await dbReadyPromise;
-}
-
-app.use(async (_req, _res, next) => {
-  try {
-    await ensureDbReady();
-    next();
-  } catch (e) {
-    next(e);
-  }
-});
+// Database initialization is handled in api/index.ts for Vercel serverless
+// For local/Render, it's handled in the startup block at the bottom of this file
 
 // Serve uploaded files statically
 const uploadsDir = getUploadDir();
