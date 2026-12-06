@@ -16,9 +16,22 @@ export default async function handler(req: any, res: any) {
   console.log(`[Proxy] ${req.method} ${pathname} -> ${targetUrl}`);
 
   try {
+    // Get request body
+    let body = null;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      body = await new Promise<Buffer>((resolve) => {
+        const chunks: Buffer[] = [];
+        req.on('data', chunk => chunks.push(chunk));
+        req.on('end', () => resolve(Buffer.concat(chunks)));
+        req.on('error', () => resolve(Buffer.alloc(0)));
+      });
+      console.log(`[Proxy] Request body length: ${body.length}`);
+    }
+
     const response = await fetch(targetUrl, {
       method: req.method,
       headers: req.headers as HeadersInit,
+      body: body,
     });
 
     console.log(`[Proxy] Response status: ${response.status}`);
