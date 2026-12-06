@@ -1,35 +1,33 @@
 /**
- * Vercel Serverless Proxy - Simple fetch-based proxy to Render
+ * Vercel Serverless Proxy - forwards API requests to Render backend
  */
 const RENDER_BACKEND = 'https://smartal-idarapro-com.onrender.com';
 
-export default async function handler(req, res) {
+export default async function handler(req: any, res: any) {
   const { pathname, search } = new URL(req.url, `http://${req.headers.host}`);
   const targetUrl = `${RENDER_BACKEND}${pathname}${search}`;
 
   console.log(`[Proxy] ${req.method} ${pathname} -> ${targetUrl}`);
 
   try {
-    // Simple headers copy
-    const headers = {};
+    // Copy headers (exclude host)
+    const headers: Record<string, string> = {};
     for (const [key, value] of Object.entries(req.headers)) {
-      if (key !== 'host' && key !== 'content-length') {
+      if (key !== 'host' && typeof value === 'string') {
         headers[key] = value;
       }
     }
 
-    // Get body using promises
+    // Get request body
     let body = null;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      body = await new Promise((resolve) => {
-        const chunks = [];
+      body = await new Promise<Buffer>((resolve) => {
+        const chunks: Buffer[] = [];
         req.on('data', chunk => chunks.push(chunk));
         req.on('end', () => resolve(Buffer.concat(chunks)));
         req.on('error', () => resolve(Buffer.alloc(0)));
       });
     }
-
-    console.log(`[Proxy] Body length: ${body ? body.length : 0}`);
 
     const response = await fetch(targetUrl, {
       method: req.method,
@@ -42,17 +40,16 @@ export default async function handler(req, res) {
     // Copy status and headers
     res.status(response.status);
     response.headers.forEach((value, key) => {
-      res.setHeader(key, value);
+      if (key !== 'transfer-encoding' && key !== 'connection') {
+        res.setHeader(key, value);
+      }
     });
 
-    // Get full response and send
+    // Send response body
     const responseBody = await response.text();
-    console.log(`[Proxy] Response body length: ${responseBody.length}`);
     res.send(responseBody);
   } catch (error) {
     console.error('[Proxy] Error:', error);
-    res.status(502).json({ error: 'Bad Gateway', message: error.message });
+    res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
   }
 }
-
-
