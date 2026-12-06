@@ -16,10 +16,16 @@ export default async function handler(req: any, res: any) {
   console.log(`[Proxy] ${req.method} ${pathname} -> ${targetUrl}`);
 
   try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000); // 25 second timeout
+
     const response = await fetch(targetUrl, {
       method: req.method,
       headers: req.headers as HeadersInit,
+      signal: controller.signal,
     });
+
+    clearTimeout(timeoutId);
 
     console.log(`[Proxy] Response status: ${response.status}`);
 
@@ -39,8 +45,12 @@ export default async function handler(req: any, res: any) {
     } else {
       res.send(text);
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('[Proxy] Error:', error);
-    res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
+    if (error.name === 'AbortError') {
+      res.status(504).json({ error: 'Gateway Timeout', message: 'Request to Render backend timed out' });
+    } else {
+      res.status(502).json({ error: 'Bad Gateway', message: error.message || 'Unknown error' });
+    }
   }
 }
