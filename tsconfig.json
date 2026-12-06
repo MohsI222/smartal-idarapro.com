@@ -17,12 +17,11 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": { "@/*": ["./src/*"], "*": ["./*"] },
     "outDir": "./dist",
     "allowJs": true,
     "checkJs": false,
-    "ignoreDeprecations": "5.0"
+    "ignoreDeprecations": "6.0"
   },
   "include": ["server"],
   "exclude": ["node_modules", "dist", "api"],
