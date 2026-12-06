@@ -47,7 +47,13 @@ export default async function handler(req: any, res: any) {
 
     // Send response body
     const responseBody = await response.text();
-    res.send(responseBody);
+    console.log(`[Proxy] Response body length: ${responseBody.length}`);
+    if (responseBody) {
+      res.send(responseBody);
+    } else {
+      res.send('');
+    }
+    res.end();
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
