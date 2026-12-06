@@ -45,11 +45,14 @@ export default async function handler(req: any, res: any) {
       }
     });
 
-    // Send response body using buffer
-    const arrayBuffer = await response.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    console.log(`[Proxy] Response buffer length: ${buffer.length}`);
-    res.send(buffer);
+    // Send response body
+    const responseBody = await response.text();
+    console.log(`[Proxy] Response body length: ${responseBody.length}`);
+    if (responseBody) {
+      res.send(responseBody);
+    } else {
+      res.end();
+    }
   } catch (error) {
     console.error('[Proxy] Error:', error);
     res.status(502).json({ error: 'Bad Gateway', message: error instanceof Error ? error.message : 'Unknown error' });
