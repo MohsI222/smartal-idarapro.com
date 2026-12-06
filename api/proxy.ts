@@ -45,13 +45,20 @@ export default async function handler(req: any, res: any) {
       }
     });
 
-    // Send response body
-    const responseBody = await response.text();
-    console.log(`[Proxy] Response body length: ${responseBody.length}`);
-    if (responseBody) {
-      res.send(responseBody);
-    } else {
+    // Stream response body
+    const reader = response.body?.getReader();
+    if (reader) {
+      const decoder = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        res.write(decoder.decode(value, { stream: true }));
+      }
       res.end();
+    } else {
+      const text = await response.text();
+      console.log(`[Proxy] Response body length: ${text.length}`);
+      res.send(text);
     }
   } catch (error) {
     console.error('[Proxy] Error:', error);
