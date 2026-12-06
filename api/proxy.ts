@@ -4,6 +4,12 @@
 const RENDER_BACKEND = 'https://smartal-idarapro-com.onrender.com';
 
 export default async function handler(req: any, res: any) {
+  // Test endpoint
+  if (req.url.includes('/test')) {
+    res.json({ test: true, message: 'Proxy is working' });
+    return;
+  }
+
   const { pathname, search } = new URL(req.url, `http://${req.headers.host}`);
   const targetUrl = `${RENDER_BACKEND}${pathname}${search}`;
 
