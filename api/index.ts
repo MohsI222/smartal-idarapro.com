@@ -8,7 +8,7 @@ import 'express-async-errors';
 // Set VERCEL environment variable for server/index.ts
 process.env.VERCEL = '1';
 
-// Lazy initialization
+// Lazy initialization - skip database migrations for now
 let app: any = null;
 let initPromise: Promise<void> | null = null;
 
@@ -21,12 +21,9 @@ async function getApp() {
       try {
         const serverModule = await import('../server/index.ts');
         console.log('[Vercel] Server module imported');
-        const { initializeServer } = serverModule;
-        console.log('[Vercel] Calling initializeServer...');
-        await initializeServer();
-        console.log('[Vercel] Server initialized');
+        // Skip initializeServer for now - just use the app
         app = serverModule.default;
-        console.log('[Vercel] Express app loaded');
+        console.log('[Vercel] Express app loaded (without DB initialization)');
       } catch (error) {
         console.error('[Vercel] Initialization error:', error);
         throw error;
