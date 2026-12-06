@@ -7819,5 +7819,26 @@ if (!process.env.VERCEL) {
   })();
 }
 
+// Export initialization function for Vercel serverless
+export async function initializeServer() {
+  try {
+    await initDatabase();
+    await migrateDeliveryHubStockFields();
+    await migrateDeliveryHubStoreFields();
+    await migratePosAgentCheckFields();
+    await migrateInventoryUpdatedAt();
+    await migrateAutoRealEstateDateFields();
+    await migrateGpsAndRelatedTables();
+    await migrateDeliveryHubOrderFields();
+    await initializeLoyaltyPoints();
+    // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
+    await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
+    console.log("[Vercel Serverless] Database initialized successfully");
+  } catch (error) {
+    console.error("[Vercel Serverless] Failed to initialize database:", error);
+    throw error;
+  }
+}
+
 // Export for Vercel serverless
 export default app;
