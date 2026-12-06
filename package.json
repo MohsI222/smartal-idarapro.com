@@ -12,6 +12,7 @@
     "build:server": "tsc",
     "build:prod": "npm run build && npm run build:server",
     "start": "node dist/server/index.js",
+    "start:prod": "npx tsx server/index.ts",
     "start:backend": "tsx server/index.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
