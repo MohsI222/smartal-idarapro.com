@@ -46,12 +46,15 @@ export default async function handler(req: any, res: any) {
     });
 
     // Send response body
-    const responseBody = await response.text();
-    console.log(`[Proxy] Response body length: ${responseBody.length}`);
-    if (responseBody) {
-      res.send(responseBody);
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const responseBody = await response.json();
+      console.log(`[Proxy] Response JSON keys:`, Object.keys(responseBody || {}));
+      res.json(responseBody);
     } else {
-      res.send('');
+      const responseBody = await response.text();
+      console.log(`[Proxy] Response body length: ${responseBody.length}`);
+      res.send(responseBody);
     }
     res.end();
   } catch (error) {
