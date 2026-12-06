@@ -30,4 +30,5 @@ function ensureDatabaseInitialized(): Promise<void> {
 ensureDatabaseInitialized();
 
 // Vercel requires the app to be exported as default
+// The app will handle the request/response automatically
 export default app;
