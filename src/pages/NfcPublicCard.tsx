@@ -84,7 +84,7 @@ export function NfcPublicCard() {
       if (res.card) {
         const customQr = res.card.qr_code_url;
         const publicOrigin = getPublicOrigin();
-        const cardUrl = `${publicOrigin}/c/${username}`;
+        const cardUrl = `${publicOrigin}/card/${username}`;
         const generatedQr = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(cardUrl)}`;
         const finalQr = customQr || generatedQr;
         setQrCode(finalQr);
@@ -99,7 +99,7 @@ export function NfcPublicCard() {
   const handleShare = async () => {
     if (!card) return;
     const publicOrigin = getPublicOrigin();
-    const cardUrl = `${publicOrigin}/c/${username}`;
+    const cardUrl = `${publicOrigin}/card/${username}`;
     if (navigator.share) {
       try {
         await navigator.share({

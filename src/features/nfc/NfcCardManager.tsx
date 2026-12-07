@@ -289,8 +289,9 @@ export function NfcCardManager() {
 
   const handlePreview = () => {
     if (card && card.username) {
-      const publicOrigin = getPublicOrigin();
-      setPreviewUrl(`${publicOrigin}/card/${card.username}`);
+      // Use window.location.origin for preview to avoid cross-origin iframe issues in development
+      const origin = typeof window !== 'undefined' ? window.location.origin : getPublicOrigin();
+      setPreviewUrl(`${origin}/card/${card.username}`);
       setShowPreview(true);
     } else {
       alert("Please save your card first to generate a preview URL");
@@ -615,7 +616,7 @@ export function NfcCardManager() {
             <div className="p-4 bg-black/40 rounded-lg border border-slate-700">
               <p className="text-sm text-slate-400 mb-2">Your Card URL:</p>
               <p className="text-emerald-400 font-mono text-sm break-all">
-                {card.username ? `${getPublicOrigin()}/card/${card.username}` : "URL will be available after card creation"}
+                {card.username ? `${typeof window !== 'undefined' ? window.location.origin : getPublicOrigin()}/card/${card.username}` : "URL will be available after card creation"}
               </p>
             </div>
           </CardContent>
@@ -633,11 +634,21 @@ export function NfcCardManager() {
               </Button>
             </CardHeader>
             <CardContent>
-              <iframe
-                src={previewUrl}
-                className="w-full h-[600px] border border-slate-700 rounded-lg"
-                title="Card Preview"
-              />
+              <div className="space-y-4">
+                <p className="text-slate-400 text-sm">Click below to open card in new tab:</p>
+                <Button 
+                  onClick={() => window.open(previewUrl, '_blank')}
+                  className="w-full"
+                >
+                  Open Card Preview
+                </Button>
+                <iframe
+                  src={previewUrl}
+                  className="w-full h-[600px] border border-slate-700 rounded-lg"
+                  title="Card Preview"
+                  sandbox="allow-same-origin allow-scripts allow-popups"
+                />
+              </div>
             </CardContent>
           </Card>
         </div>
