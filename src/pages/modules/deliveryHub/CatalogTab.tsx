@@ -18,6 +18,7 @@ import { deleteProduct, updateStore, upsertProduct, exportProductsToExcel, expor
 import { STORE_THEMES, type Product, type Store, type StoreTheme } from "@/lib/deliveryHub/types";
 import { ProductFormModal } from "./ProductFormModal";
 import { MediaUploadField } from "./MediaUploadField";
+import { getPublicOrigin } from "@/lib/publicOrigin";
 
 // Helper function to convert YouTube URL to embed URL
 function toEmbedVideoUrl(url: string): string {
@@ -248,7 +249,7 @@ export function CatalogTab({
     }
   }
 
-  const previewUrl = `${window.location.origin}/m/${store.slug}`;
+  const previewUrl = `${getPublicOrigin()}/m/${store.slug}`;
 
   return (
     <div className="space-y-6">

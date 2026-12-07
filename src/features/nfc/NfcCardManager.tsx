@@ -8,6 +8,7 @@ import { Upload, QrCode, Smartphone, Save, Eye, X, Loader2 } from "lucide-react"
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
+import { getPublicOrigin } from "@/lib/publicOrigin";
 
 type NfcCard = {
   id: string;
@@ -288,7 +289,8 @@ export function NfcCardManager() {
 
   const handlePreview = () => {
     if (card && card.username) {
-      setPreviewUrl(`${window.location.origin}/card/${card.username}`);
+      const publicOrigin = getPublicOrigin();
+      setPreviewUrl(`${publicOrigin}/card/${card.username}`);
       setShowPreview(true);
     } else {
       alert("Please save your card first to generate a preview URL");
@@ -613,7 +615,7 @@ export function NfcCardManager() {
             <div className="p-4 bg-black/40 rounded-lg border border-slate-700">
               <p className="text-sm text-slate-400 mb-2">Your Card URL:</p>
               <p className="text-emerald-400 font-mono text-sm break-all">
-                {card.username ? `${window.location.origin}/card/${card.username}` : "URL will be available after card creation"}
+                {card.username ? `${getPublicOrigin()}/card/${card.username}` : "URL will be available after card creation"}
               </p>
             </div>
           </CardContent>

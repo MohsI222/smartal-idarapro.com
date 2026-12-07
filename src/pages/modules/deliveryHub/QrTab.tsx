@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Copy, Printer, Download } from "lucide-react";
 import type { Store } from "@/lib/deliveryHub/types";
 import { useI18n } from "@/i18n/I18nProvider";
+import { getPublicOrigin } from "@/lib/publicOrigin";
 
 export function QrTab({ store }: { store: Store }) {
   const { t } = useI18n();
   const [qrDataUrl, setQrDataUrl] = useState("");
   const printRef = useRef<HTMLDivElement>(null);
-  const storeUrl = `${window.location.origin}/m/${store.slug}`;
+  const publicOrigin = getPublicOrigin();
+  const storeUrl = `${publicOrigin}/m/${store.slug}`;
 
   useEffect(() => {
     let cancelled = false;

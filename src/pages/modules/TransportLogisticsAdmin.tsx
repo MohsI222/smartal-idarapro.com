@@ -168,12 +168,12 @@ export function TransportLogisticsAdmin() {
 
   /** رابط مباشر للقسم مع الرمز السحري — يفتح مباشرة بدون طلب تسجيل الدخول */
   const magicLoginUrl = (w: TlWorker) => {
-    const base = typeof window !== 'undefined' ? window.location.origin : getPublicOrigin();
+    const base = getPublicOrigin();
     return `${base}/dept/${w.department}?magic=${encodeURIComponent(w.magic_token || "")}&pwa=1`;
   };
 
   const magicRegisterUrl = (w: TlWorker) => {
-    const base = typeof window !== 'undefined' ? window.location.origin : getPublicOrigin();
+    const base = getPublicOrigin();
     return `${base}/dept/${w.department}?magic=${encodeURIComponent(w.magic_token || "")}&pwa=1`;
   };
 

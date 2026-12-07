@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/i18n/I18nProvider";
+import { getPublicOrigin } from "@/lib/publicOrigin";
 
 export function PosAgentLinkManager() {
   const { token } = useAuth();
@@ -27,7 +28,8 @@ export function PosAgentLinkManager() {
       });
       console.log("[PosAgentLinkManager] Response:", response);
       if (response.success) {
-        const fullLink = `${window.location.origin}/agent-pos?token=${response.token}`;
+        const publicOrigin = getPublicOrigin();
+        const fullLink = `${publicOrigin}/agent-pos?token=${response.token}`;
         await navigator.clipboard.writeText(fullLink);
         toast.success(t("inv.agent.linkCopied") || "تم نسخ رابط تطبيق المندوبين للحافظة");
       } else {

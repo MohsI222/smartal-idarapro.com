@@ -47,9 +47,6 @@ export function TransportLogisticsHub() {
 
   /** نفس منشأ الصفحة إن وُجد (يتفادى اختلاف www/apex عن VITE_PUBLIC_APP_URL عند نسخ الرابط أو فتح الـ manifest). */
   const shareOrigin = useMemo(() => {
-    if (typeof window !== "undefined") {
-      return window.location.origin.replace(/\/$/, "");
-    }
     return getPublicOrigin().replace(/\/$/, "");
   }, []);
 
