@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import { getPublicOrigin } from "@/lib/publicOrigin";
+import QRCodeLib from "qrcode";
 
 type NfcCard = {
   id: string;
@@ -47,6 +48,7 @@ export function NfcCardManager() {
   const [saving, setSaving] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [autoQrCode, setAutoQrCode] = useState("");
 
   // Form state
   const [formData, setFormData] = useState({
@@ -82,6 +84,17 @@ export function NfcCardManager() {
   useEffect(() => {
     loadCard();
   }, [token]);
+
+  // Generate auto QR code when card username changes
+  useEffect(() => {
+    if (card?.username) {
+      const origin = typeof window !== 'undefined' ? window.location.origin : getPublicOrigin();
+      const cardUrl = `${origin}/card/${card.username}`;
+      QRCodeLib.toDataURL(cardUrl, { width: 300, margin: 2, color: { dark: "#0f172a", light: "#ffffff" } })
+        .then((url) => setAutoQrCode(url))
+        .catch((err) => console.error("[NFC] Failed to generate auto QR:", err));
+    }
+  }, [card?.username]);
 
   const loadCard = async () => {
     if (!token) return;
@@ -619,6 +632,15 @@ export function NfcCardManager() {
                 {card.username ? `${typeof window !== 'undefined' ? window.location.origin : getPublicOrigin()}/card/${card.username}` : "URL will be available after card creation"}
               </p>
             </div>
+            {autoQrCode && (
+              <div className="p-4 bg-black/40 rounded-lg border border-slate-700">
+                <p className="text-sm text-slate-400 mb-2">Card QR Code:</p>
+                <div className="flex justify-center">
+                  <img src={autoQrCode} alt="Card QR Code" className="w-48 h-48 bg-white rounded-lg p-2" />
+                </div>
+                <p className="text-xs text-slate-500 mt-2 text-center">Scan to view your digital card</p>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
