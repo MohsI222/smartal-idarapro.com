@@ -368,7 +368,7 @@ export async function initDatabase(): Promise<void> {
           if (demoStoreId) {
             try {
               const existingDemoProducts = await initPool.query(
-                "SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = ?",
+                "SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = $1",
                 [demoStoreId]
               );
               const count = Number(existingDemoProducts.rows[0]?.count || 0);

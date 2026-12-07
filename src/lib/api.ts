@@ -36,7 +36,13 @@ function sanitizeViteApiUrlRaw(raw: string): string {
 
 function envApiPrefixFromVite(): string | null {
   const raw = sanitizeViteApiUrlRaw(import.meta.env.VITE_API_URL?.trim() ?? "");
-  if (!raw) return null;
+  if (!raw) {
+    // Fallback to Render backend in production
+    if (!import.meta.env.DEV) {
+      return "https://smartal-idarapro-com.onrender.com/api";
+    }
+    return null;
+  }
   if (!/^https?:\/\//i.test(raw)) {
     let p = raw.replace(/\/+$/, "");
     if (!/\/api$/i.test(p)) p = `${p}/api`;

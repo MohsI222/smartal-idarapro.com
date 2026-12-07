@@ -7784,7 +7784,7 @@ app.get("/api/events", async (req, res) => {
   });
 });
 
-const PORT = Number(process.env.PORT ?? 4000);
+const PORT = Number(process.env.PORT || 3000);
 
 // Health check route for Render and general monitoring
 app.get("/health", (_req, res) => {
