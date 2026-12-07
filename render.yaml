@@ -4,7 +4,7 @@ services:
     env: node
     plan: free
     buildCommand: npm install
-    startCommand: npx tsx server/index.ts
+    startCommand: npm start
     envVars:
       - key: NODE_ENV
         value: production

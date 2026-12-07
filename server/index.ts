@@ -7806,9 +7806,9 @@ app.get("/health", (_req, res) => {
     // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
     await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
 
-    // Listen on PORT
-    app.listen(PORT, () => {
-      console.log(`Smart Al-Idara Pro API http://localhost:${PORT}`);
+    // Listen on PORT with 0.0.0.0 for Render
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Smart Al-Idara Pro API http://0.0.0.0:${PORT}`);
     });
   } catch (error) {
     console.error("Failed to initialize database:", error);
