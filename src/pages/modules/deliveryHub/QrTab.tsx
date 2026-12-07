@@ -18,7 +18,7 @@ export function QrTab({ store }: { store: Store }) {
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(storeUrl, { width: 480, margin: 1, color: { dark: "#0f172a", light: "#ffffff" } })
+    QRCode.toDataURL(storeUrl, { width: 640, margin: 2, color: { dark: "#0f172a", light: "#ffffff" } })
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
@@ -54,7 +54,7 @@ export function QrTab({ store }: { store: Store }) {
           <CardTitle>{t("qr.title")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-4">
-          {qrDataUrl && <img src={qrDataUrl} alt="QR" className="h-56 w-56 rounded-xl border border-slate-800 bg-white p-2" />}
+          {qrDataUrl && <img src={qrDataUrl} alt="QR" className="h-72 w-72 rounded-xl border border-slate-800 bg-white p-2" />}
           <p className="text-sm text-slate-400 break-all text-center">{storeUrl}</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="outline" onClick={handleCopyLink}>
@@ -92,7 +92,7 @@ export function QrTab({ store }: { store: Store }) {
           )}
           <h1 style={{ fontSize: "34pt", fontWeight: 900, color: "#0f172a", margin: 0 }}>{store.name}</h1>
           {store.tagline && <p style={{ fontSize: "16pt", color: "#334155", margin: 0 }}>{store.tagline}</p>}
-          {qrDataUrl && <img src={qrDataUrl} alt="QR" style={{ width: 320, height: 320 }} />}
+          {qrDataUrl && <img src={qrDataUrl} alt="QR" style={{ width: 400, height: 400 }} />}
           <p style={{ fontSize: "20pt", fontWeight: 800, color: "#ea580c", margin: 0 }}>
             {t("qr.flyerText")}
           </p>

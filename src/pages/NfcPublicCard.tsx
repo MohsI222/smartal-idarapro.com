@@ -85,7 +85,7 @@ export function NfcPublicCard() {
         const customQr = res.card.qr_code_url;
         const publicOrigin = getPublicOrigin();
         const cardUrl = `${publicOrigin}/card/${username}`;
-        const generatedQr = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(cardUrl)}`;
+        const generatedQr = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(cardUrl)}`;
         const finalQr = customQr || generatedQr;
         setQrCode(finalQr);
       }
@@ -434,7 +434,7 @@ export function NfcPublicCard() {
                   <img
                     src={`${card.qr_code_url}?t=${Date.now()}`}
                     alt="Store QR Code"
-                    className="w-48 h-48 mx-auto bg-white rounded-lg p-2"
+                    className="w-64 h-64 mx-auto bg-white rounded-lg p-2"
                   />
                   <p className="text-sm text-white/70 mt-4">
                     Scan this QR code to visit store
@@ -451,7 +451,7 @@ export function NfcPublicCard() {
                   <img
                     src={`${qrCode}?t=${Date.now()}`}
                     alt="QR Code"
-                    className="w-48 h-48 mx-auto bg-white rounded-lg p-2"
+                    className="w-64 h-64 mx-auto bg-white rounded-lg p-2"
                   />
                 )}
                 <p className="text-sm text-white/70 mt-4">
