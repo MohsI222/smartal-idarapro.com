@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { QrCode, Phone, MessageCircle, Globe, Linkedin, Facebook, Instagram, Mail, Share2, Download, User, Building2, Briefcase, Printer, Youtube, FileText, Award } from "lucide-react";
 import { api } from "@/lib/api";
+import { getPublicOrigin } from "@/lib/publicOrigin";
 
 type NfcCard = {
   id: string;
@@ -82,7 +83,9 @@ export function NfcPublicCard() {
       // Use custom QR code if available, otherwise generate one
       if (res.card) {
         const customQr = res.card.qr_code_url;
-        const generatedQr = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.href)}`;
+        const publicOrigin = getPublicOrigin();
+        const cardUrl = `${publicOrigin}/c/${username}`;
+        const generatedQr = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(cardUrl)}`;
         const finalQr = customQr || generatedQr;
         setQrCode(finalQr);
       }
@@ -95,18 +98,20 @@ export function NfcPublicCard() {
 
   const handleShare = async () => {
     if (!card) return;
+    const publicOrigin = getPublicOrigin();
+    const cardUrl = `${publicOrigin}/c/${username}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: `${card.full_name} - Digital Business Card`,
-          url: window.location.href,
+          url: cardUrl,
         });
       } catch (error) {
         console.error("[NFC] Share error:", error);
       }
     } else {
       // Fallback: copy to clipboard
-      navigator.clipboard.writeText(window.location.href);
+      navigator.clipboard.writeText(cardUrl);
       alert("Link copied to clipboard!");
     }
   };
