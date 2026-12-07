@@ -426,23 +426,6 @@ export function NfcPublicCard() {
               </CardContent>
             </Card>
 
-            {/* Store QR Code */}
-            {card?.qr_code_url && (
-              <Card className="bg-white/10 backdrop-blur-md border border-white/20 mb-4">
-                <CardContent className="p-6 text-center">
-                  <h3 className="font-bold text-lg mb-4">Store QR Code</h3>
-                  <img
-                    src={`${card.qr_code_url}?t=${Date.now()}`}
-                    alt="Store QR Code"
-                    className="w-64 h-64 mx-auto bg-white rounded-lg p-2"
-                  />
-                  <p className="text-sm text-white/70 mt-4">
-                    Scan this QR code to visit store
-                  </p>
-                </CardContent>
-              </Card>
-            )}
-
             {/* Contact QR Code */}
             <Card className="bg-white/10 backdrop-blur-md border border-white/20">
               <CardContent className="p-6 text-center">
