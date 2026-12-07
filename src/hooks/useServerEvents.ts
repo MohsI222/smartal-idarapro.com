@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { getApiUrlPrefix } from '@/lib/api';
 
 interface ServerEventOptions {
   onInsert?: (payload: any) => void;
@@ -24,7 +25,8 @@ export function useServerEvents({
 
     // Connect to SSE endpoint with token as query parameter
     // EventSource doesn't support custom headers, so we use query param
-    const eventSource = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+    const apiPrefix = getApiUrlPrefix();
+    const eventSource = new EventSource(`${apiPrefix}/events?token=${encodeURIComponent(token)}`);
 
     eventSourceRef.current = eventSource;
 

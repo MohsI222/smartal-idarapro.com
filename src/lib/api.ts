@@ -93,6 +93,12 @@ export function getApiUrlPrefix(): string {
     return sameOriginApiPrefix();
   }
 
+  // In production, always use the configured API URL (Render)
+  // Don't fall back to same-origin due to apex/www mismatch
+  if (!import.meta.env.DEV) {
+    return fromEnv;
+  }
+
   if (typeof window !== "undefined" && /^https?:\/\//i.test(fromEnv)) {
     try {
       const apiOrigin = apiAbsoluteOrigin(fromEnv);
