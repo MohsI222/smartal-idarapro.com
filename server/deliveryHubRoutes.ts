@@ -1118,8 +1118,16 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         `).run(itemId, orderId, item.product_id, item.title, item.price, item.quantity);
       }
 
-      // Emit SSE event for realtime sync
-      emitDatabaseChange("INSERT", "delivery_hub_orders", { userId: ownerId, orderId, storeId: b.store_id });
+      // Emit SSE event for realtime sync (fetch store owner for public orders)
+      try {
+        const store = await db.prepare(`SELECT user_id FROM public.delivery_hub_stores WHERE id = ?`).get(b.store_id);
+        if (store) {
+          emitDatabaseChange("INSERT", "delivery_hub_orders", { userId: store.user_id, orderId, storeId: b.store_id });
+        }
+      } catch (err) {
+        console.error("[Delivery Hub] Error emitting SSE event for public order:", err);
+        // Don't fail the order creation if SSE emission fails
+      }
 
       res.json({ order_id: orderId });
     } catch (error) {
