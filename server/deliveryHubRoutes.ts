@@ -2,6 +2,7 @@ import type express from "express";
 import { randomUUID } from "node:crypto";
 import { db, getPool } from "./db";
 import { verifyToken } from "./crypto.js";
+import { emitDatabaseChange } from "./eventEmitter";
 
 /**
  * مسارات قسم رادار الطلبات والتوصيل (Delivery Hub) على الخادم الموثوق.
@@ -778,6 +779,9 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       return;
     }
 
+    // Emit SSE event for realtime sync
+    emitDatabaseChange("UPDATE", "delivery_hub_orders", { userId: ownerId, orderId, status });
+
     // Auto-deduct stock when order is completed
     if (status === "completed") {
       console.log(`[DeliveryHub] Order ${orderId} marked as completed, deducting stock...`);
@@ -837,7 +841,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(404).json({ error: "المنتج غير موجود أو لا تملكه" });
       return;
     }
-    
+
+    // Emit SSE event for realtime sync
+    emitDatabaseChange("UPDATE", "delivery_hub_products", { userId: ownerId, productId });
+
     res.json({ product });
   });
 
@@ -1111,6 +1118,9 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         `).run(itemId, orderId, item.product_id, item.title, item.price, item.quantity);
       }
 
+      // Emit SSE event for realtime sync
+      emitDatabaseChange("INSERT", "delivery_hub_orders", { userId: ownerId, orderId, storeId: b.store_id });
+
       res.json({ order_id: orderId });
     } catch (error) {
       console.error("[Delivery Hub] Error creating order:", error);
@@ -1233,10 +1243,13 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       
       // Delete order messages
       await db.prepare(`DELETE FROM public.delivery_hub_order_messages WHERE order_id = ?`).run(orderId);
-      
+
       // Delete order
       await db.prepare(`DELETE FROM public.delivery_hub_orders WHERE id = ?`).run(orderId);
-      
+
+      // Emit SSE event for realtime sync
+      emitDatabaseChange("DELETE", "delivery_hub_orders", { userId: ownerId, orderId });
+
       res.json({ success: true });
     } catch (error) {
       console.error("[Delivery Hub] Error deleting order:", error);

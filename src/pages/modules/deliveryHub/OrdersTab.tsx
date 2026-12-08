@@ -119,20 +119,8 @@ export function OrdersTab({
         if (!cancelled) setLoading(false);
       });
 
-    // Add polling as fallback for real-time sync
-    const pollingInterval = setInterval(() => {
-      if (!cancelled && storeId && token) {
-        fetchOrders(storeId, token)
-          .then((rows) => {
-            if (!cancelled) onOrdersChange(rows);
-          })
-          .catch((err) => console.error("[OrdersTab] Polling error:", err));
-      }
-    }, 5000); // Poll every 5 seconds
-
     return () => {
       cancelled = true;
-      clearInterval(pollingInterval);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId]);

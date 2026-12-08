@@ -47,7 +47,7 @@ export function GpsPage() {
 
   useEffect(() => {
     fetchActivePersons();
-    const interval = setInterval(fetchActivePersons, 10000); // Refresh every 10 seconds
+    const interval = setInterval(fetchActivePersons, 30000); // Refresh every 30 seconds (reduced from 10s to save bandwidth)
     return () => clearInterval(interval);
   }, [token]);
 

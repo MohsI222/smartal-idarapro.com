@@ -405,7 +405,7 @@ export function PosAgentApp() {
   // });
 
   // Polling for inventory sync - using Neon as source of truth instead of Supabase Realtime
-  // Increased to 5 seconds to reduce overhead
+  // Increased to 15 seconds to reduce bandwidth consumption
   useEffect(() => {
     if (!sessionToken) return;
 
@@ -425,7 +425,7 @@ export function PosAgentApp() {
       } catch (error) {
         console.error("[PosAgentApp] Error polling products:", error);
       }
-    }, 5000); // Poll every 5 seconds for reduced overhead
+    }, 15000); // Poll every 15 seconds (reduced from 5s to save bandwidth)
 
     return () => clearInterval(interval);
   }, [sessionToken, searchQuery]);
