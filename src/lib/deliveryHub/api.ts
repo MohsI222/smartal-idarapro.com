@@ -273,25 +273,28 @@ export async function sendOrderMessage(
 }
 
 // ---------------------------------------------------------------------------
-// Polling functions (replaces Realtime subscriptions)
+// Polling functions (DEPRECATED - use SSE instead)
+// These functions are kept for compatibility but should not be used
+// Realtime sync is now handled by useServerEvents hook
 // ---------------------------------------------------------------------------
 export function pollStoreOrders(
   storeId: string,
   handlers: { onInsert?: (order: Order) => void; onUpdate?: (order: Order) => void },
   intervalMs: number = 30000
 ): () => void {
+  console.warn("[pollStoreOrders] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastOrders: Order[] = [];
-  
+
   const interval = setInterval(async () => {
     try {
       const orders = await fetchOrders(storeId);
-      
+
       // Check for new orders
       if (handlers.onInsert) {
         const newOrders = orders.filter(o => !lastOrders.find(lo => lo.id === o.id));
         newOrders.forEach(handlers.onInsert);
       }
-      
+
       // Check for updated orders
       if (handlers.onUpdate) {
         orders.forEach(order => {
@@ -301,19 +304,20 @@ export function pollStoreOrders(
           }
         });
       }
-      
+
       lastOrders = orders;
     } catch (error) {
       console.error("[pollStoreOrders] Error:", error);
     }
   }, intervalMs);
-  
+
   return () => clearInterval(interval);
 }
 
 export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 5000): () => void {
+  console.warn("[pollOrder] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastStatus: string | null = null;
-  
+
   const interval = setInterval(async () => {
     try {
       const order = await fetchOrderById(orderId);
@@ -325,26 +329,27 @@ export function pollOrder(orderId: string, onUpdate: (order: Order) => void, int
       console.error("[pollOrder] Error:", error);
     }
   }, intervalMs);
-  
+
   return () => clearInterval(interval);
 }
 
 export function pollOrderMessages(orderId: string, onInsert: (message: OrderMessage) => void, intervalMs: number = 5000): () => void {
+  console.warn("[pollOrderMessages] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastMessages: OrderMessage[] = [];
-  
+
   const interval = setInterval(async () => {
     try {
       const messages = await fetchOrderMessages(orderId);
-      
+
       const newMessages = messages.filter(m => !lastMessages.find(lm => lm.id === m.id));
       newMessages.forEach(onInsert);
-      
+
       lastMessages = messages;
     } catch (error) {
       console.error("[pollOrderMessages] Error:", error);
     }
   }, intervalMs);
-  
+
   return () => clearInterval(interval);
 }
 

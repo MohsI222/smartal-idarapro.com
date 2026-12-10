@@ -149,33 +149,8 @@ export function StoreFront() {
     };
   }, [storeSlug, token, navigate]);
 
-  // Polling for product changes (replaces Supabase Realtime)
-  useEffect(() => {
-    if (!store) return;
-
-    const interval = setInterval(async () => {
-      try {
-        const updatedProducts = token
-          ? await fetchProductsFromBackend(store.id, token)
-          : await fetchProductsBySlug(storeSlug);
-        
-        setProducts(updatedProducts.filter((p) => p.in_stock));
-        
-        // Clean up cart if needed
-        const validProductIds = new Set(updatedProducts.filter(p => p.in_stock).map(p => p.id));
-        setCart(prevCart => {
-          const cleanedCart = prevCart.filter(entry => validProductIds.has(entry.product.id));
-          return cleanedCart;
-        });
-      } catch (err) {
-        console.error('[StoreFront] Error refreshing products:', err);
-      }
-    }, 30000); // Poll every 30 seconds
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, [store, token]);
+  // Removed automatic polling - products only refresh on manual reload or page navigation
+  // This prevents unnecessary API calls and reduces Supabase egress consumption
 
   const categories = useMemo(() => {
     // If store has custom categories, use them

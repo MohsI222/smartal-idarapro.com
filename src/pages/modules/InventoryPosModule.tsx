@@ -6,6 +6,7 @@ import {
   Boxes,
   FileText,
   Lock,
+  RefreshCw,
   ScanBarcode,
   Search,
   ShoppingCart,
@@ -615,9 +616,9 @@ export function InventoryPosModule() {
           setNewProduct((n) => ({ ...n, retail_type: act }));
         }
       });
-      
-      // Force refresh inventory tables to ensure UI shows latest data from DB
-      await refreshInventoryTables();
+
+      // Removed duplicate refresh - load() already fetches inventory data
+      // This was causing double API calls on mount
     } catch (err) {
       console.error("[InventoryPosModule] load failed", err);
     } finally {
@@ -632,16 +633,16 @@ export function InventoryPosModule() {
     enabled: !!user?.id && !!token,
     onUpdate: (data) => {
       console.log('[SSE] Inventory product updated:', data);
-      // Immediate refresh without debounce for real-time sync
-      void refreshInventoryTables();
+      // Use debounced refresh to prevent rapid successive calls from batch operations
+      void debouncedRefresh();
     },
     onInsert: () => {
       console.log('[SSE] Inventory product inserted, refreshing...');
-      void refreshInventoryTables();
+      void debouncedRefresh();
     },
     onDelete: () => {
       console.log('[SSE] Inventory product deleted, refreshing...');
-      void refreshInventoryTables();
+      void debouncedRefresh();
     }
   });
 
@@ -3082,10 +3083,22 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
   return (
     <div className="space-y-8 max-w-6xl pb-16">
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl md:text-3xl font-black text-white flex items-center gap-3">
-          <Boxes className="size-8 text-[#FF8C00]" />
-          {t("inv.title")}
-        </h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl md:text-3xl font-black text-white flex items-center gap-3">
+            <Boxes className="size-8 text-[#FF8C00]" />
+            {t("inv.title")}
+          </h1>
+          <Button
+            onClick={() => void load()}
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled={loading}
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            {locale.startsWith("ar") ? "تحديث" : "Refresh"}
+          </Button>
+        </div>
         <p className="text-slate-400 text-sm max-w-3xl">{t("inv.subtitle")}</p>
       </header>
 
