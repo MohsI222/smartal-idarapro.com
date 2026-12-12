@@ -21,9 +21,10 @@
     "outDir": "./dist",
     "allowJs": true,
     "checkJs": false,
-    "ignoreDeprecations": "6.0"
+    "ignoreDeprecations": "6.0",
+    "types": ["node"]
   },
-  "include": ["server"],
+  "include": ["server", "scripts"],
   "exclude": ["node_modules", "dist", "api"],
   "ts-node": {
     "esm": true

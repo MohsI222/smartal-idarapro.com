@@ -20,6 +20,11 @@ export function getPublicOrigin(): string {
   }
   if (explicit) return explicit.replace(/\/$/, "");
 
+  // In production, fallback to official domain
+  if (!import.meta.env.DEV) {
+    return "https://www.smartal-idarapro.com";
+  }
+
   if (typeof window === "undefined") return "";
 
   const { protocol, hostname, host } = window.location;

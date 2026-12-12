@@ -51,6 +51,11 @@ function envApiPrefixFromVite(): string | null {
   return normalizeApiUrlRoot(raw);
 }
 
+/** Always fallback to Render backend in production */
+function getProductionApiPrefix(): string {
+  return "https://smartal-idarapro-com.onrender.com/api";
+}
+
 function stripLeadingWww(hostname: string): string {
   return hostname.replace(/^www\./i, "").toLowerCase();
 }
@@ -90,6 +95,10 @@ export function getApiUrlPrefix(): string {
 
   const fromEnv = envApiPrefixFromVite();
   if (!fromEnv) {
+    // In production, always fallback to Render backend
+    if (!import.meta.env.DEV) {
+      return getProductionApiPrefix();
+    }
     return sameOriginApiPrefix();
   }
 
