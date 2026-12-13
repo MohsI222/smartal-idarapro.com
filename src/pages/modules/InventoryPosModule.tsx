@@ -2642,16 +2642,10 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
     minBarcodeLength: 3,
     onBarcodeScanned: useCallback(async (barcode: string) => {
       if (invTab !== "pos") return;
-      
-      // إعادة جلب أحدث بيانات المخزون قبل البحث عن المنتج
-      try {
-        const freshProductsResponse = await api<ProductsResponse>("/inventory/products", { token });
-        const freshProducts = Array.isArray(freshProductsResponse?.products) ? freshProductsResponse.products as Product[] : [];
-        setProducts(freshProducts);
-        
-        // البحث عن المنتج بالباركود في البيانات المحدثة
-        const product = freshProducts.find(p => p.sku === barcode);
-        if (product) {
+
+      // البحث عن المنتج بالباركود في البيانات المحملة محلياً (بدون API call)
+      const product = products.find(p => p.sku === barcode);
+      if (product) {
           console.log("[BarcodeScanner] Product found:", product.name, "stock_pieces:", product.stock_pieces, "unit_price:", product.unit_price);
           
           // التحقق من المخزون الكافي قبل الإضافة
@@ -2700,54 +2694,6 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
           // إذا لم يوجد المنتج، استخدم resolveGhostBarcode
           void resolveGhostBarcode(barcode);
         }
-      } catch (err) {
-        console.error("[BarcodeScanner] Error fetching fresh inventory:", err);
-        // في حالة الخطأ، نحاول استخدام البيانات المحلية
-        const product = products.find(p => p.sku === barcode);
-        if (product) {
-          // التحقق من المخزون الكافي قبل الإضافة
-          const reserved = draftLines.filter((l) => l.product_id === product.id).reduce((s, l) => s + l.qty_pieces, 0);
-          const available = product.stock_pieces - reserved;
-          const need = piecesPerQuickUnit(product, quickUnit);
-          
-          if (available < need) {
-            toast.error(t("inv.quickNoStock"));
-            return;
-          }
-          
-          setDraftLines(prev => {
-            const existing = prev.find(d => d.product_id === product.id);
-            if (existing) {
-              const newQty = existing.qty_pieces + need;
-              const unitPrice = product.unit_price || 0;
-              return prev.map(d => d.product_id === product.id 
-                ? { ...d, qty_pieces: newQty, line_total: newQty * unitPrice }
-                : d);
-            }
-            return [...prev, {
-              id: crypto.randomUUID(),
-              product_id: product.id,
-              product_name: product.name,
-              qty_pieces: need,
-              sale_unit: quickUnit,
-              line_total: need * (product.unit_price || 0)
-            }];
-          });
-          playSuccessSound();
-          toast.success(`${t("inv.barcodeScanned")}: ${product.name}`);
-          
-          // تحذير إذا كان السعر 0
-          if (!product.unit_price || product.unit_price === 0) {
-            toast.warning(locale.startsWith("ar") 
-              ? "⚠️ سعر المنتج 0 - يرجى تعديل السعر قبل التأكيد" 
-              : locale.startsWith("fr")
-              ? "⚠️ Prix du produit 0 - Veuillez modifier le prix avant confirmation"
-              : "⚠️ Product price is 0 - Please update price before confirmation");
-          }
-        } else {
-          void resolveGhostBarcode(barcode);
-        }
-      }
     }, [invTab, products, quickUnit, resolveGhostBarcode, t, user?.id, draftLines, locale]),
   });
 

@@ -3,7 +3,7 @@
  * Compresses images client-side before upload to save storage space
  */
 
-const MAX_SIZE_BYTES = 100 * 1024; // 100KB
+const MAX_SIZE_BYTES = 150 * 1024; // 150KB
 
 export const compressImage = async (
   file: File,
