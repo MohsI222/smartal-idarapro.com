@@ -458,6 +458,18 @@ export function InventoryDashboardSection({
               )}
             </div>
           </div>
+          <div>
+            <Label className="text-slate-300">الوزن بالجرام (g)</Label>
+            <Input
+              type="number"
+              min={0}
+              step="1"
+              className="mt-1 bg-[#0c1222] border-slate-700"
+              value={newProduct.weight_grams || ""}
+              data-nav-index="20" data-nav-group="inventory-add-product"
+              onChange={(e) => onNewProductChange({ weight_grams: e.target.value })}
+            />
+          </div>
           <div className="md:col-span-2 lg:col-span-3">
             <Button
               type="button"
@@ -532,6 +544,8 @@ export function InventoryDashboardSection({
                 <th className="py-2">{t("inv.carton")}</th>
                 <th className="py-2 pe-4 text-xs">{t("inv.expiryDate")}</th>
                 <th className="py-2 text-xs">{t("inv.lowStockAlert")}</th>
+                <th className="py-2 text-xs">{t("inv.weightPerUnit")}</th>
+                <th className="py-2 text-xs">{t("inv.totalWeight")}</th>
                 <th className="py-2 text-xs">فيديو</th>
                 <th className="py-2 text-xs">{t("common.actions")}</th>
               </tr>
@@ -544,7 +558,7 @@ export function InventoryDashboardSection({
                 const isSelected = selectedProductIds.has(product.id);
                 return (
                   <tr
-                    key={`${product.id}-${product.updated_at || '0'}`}
+                    key={product.id}
                     data-inventory-idx={index}
                     onClick={() => onInventoryRowClick(index)}
                     className={`border-b border-slate-800/80 transition-colors cursor-pointer ${
@@ -675,6 +689,32 @@ export function InventoryDashboardSection({
                         product.low_stock_alert ?? 10
                       )}
                     </td>
+                    <td className="py-2 text-xs">
+                      {isEditing ? (
+                        <Input
+                          type="number"
+                          min={0}
+                          step="1"
+                          className="h-8 w-20 bg-[#0c1222] border-slate-700 text-sm"
+                          value={currentData.weight_grams || 0}
+                          onChange={(e) => onEditProductChange(product.id, { weight_grams: Number(e.target.value) })}
+                        />
+                      ) : (
+                        product.weight_grams ? `${product.weight_grams}g/وحدة` : "—"
+                      )}
+                    </td>
+                    <td className="py-2 text-xs font-semibold text-cyan-300">
+                      {product.weight_grams && product.stock_pieces
+                        ? (() => {
+                            const totalGrams = product.stock_pieces * product.weight_grams;
+                            if (totalGrams >= 1000) {
+                              return `${(totalGrams / 1000).toFixed(2)}kg`;
+                            }
+                            return `${totalGrams}g`;
+                          })()
+                        : "—"
+                      }
+                    </td>
                     <td className="py-2">
                       {product.video_url ? (
                         <div className="w-32 h-20 rounded overflow-hidden border border-slate-700 bg-[#0c1222]">
@@ -749,7 +789,7 @@ export function InventoryDashboardSection({
               })}
               {filteredProducts.length === 0 && (
                 <tr>
-                  <td colSpan={13} className="py-8 text-center text-slate-400">
+                  <td colSpan={15} className="py-8 text-center text-slate-400">
                     {t("inv.noResults")}
                   </td>
                 </tr>

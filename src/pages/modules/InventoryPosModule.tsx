@@ -10,6 +10,8 @@ import {
   ScanBarcode,
   Search,
   ShoppingCart,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 import { InventoryDashboardSection } from "@/features/inventory/components/InventoryDashboardSection";
 import { PosAgentLinkManager } from "@/features/inventory/components/PosAgentLinkManager";
@@ -89,6 +91,7 @@ type Product = {
   pieces_per_carton: number;
   unit_price: number;
   stock_pieces: number;
+  stock_grams?: number;
   unit_kind?: string;
   cost_price?: number;
   expiry_date?: string | null;
@@ -99,6 +102,7 @@ type Product = {
   video_mime?: string | null;
   user_id?: string;
   updated_at?: string | null;
+  weight_grams?: number;
 };
 
 type Invoice = {
@@ -131,7 +135,7 @@ const UNIT_KINDS = ["piece", "box", "bag", "kg"] as const;
 
 const INV_TABS = ["dash", "pos", "barcode", "credit", "reports", "agent"] as const;
 
-const QUICK_UNITS = ["piece", "box", "bag"] as const;
+const QUICK_UNITS = ["piece", "box", "bag", "gram", "kilogram"] as const;
 type QuickUnit = (typeof QUICK_UNITS)[number];
 
 type DraftLine = {
@@ -139,6 +143,7 @@ type DraftLine = {
   product_id: string;
   product_name: string;
   qty_pieces: number;
+  qty_grams?: number;
   sale_unit: QuickUnit;
   line_total: number;
 };
@@ -161,6 +166,7 @@ type ProductWritePayload = {
   video_file_path?: string | null;
   video_file_name?: string | null;
   video_mime?: string | null;
+  weight_grams?: number;
 };
 
 type ProductionBomItem = {
@@ -234,7 +240,10 @@ const IMPORT_HEADER_ALIASES: Record<InventoryImportKey, string[]> = {
 function piecesPerQuickUnit(p: Product, u: QuickUnit): number {
   const ppc = Math.max(1, Math.floor(Number(p.pieces_per_carton) || 1));
   if (u === "piece") return 1;
-  return ppc;
+  if (u === "box" || u === "bag") return ppc;
+  if (u === "gram") return 1; // Will be multiplied by gram value in UI
+  if (u === "kilogram") return 1000; // Will be multiplied by kg value in UI
+  return 1;
 }
 
 function textCell(cell: SheetCell): string {
@@ -455,6 +464,7 @@ export function InventoryPosModule() {
     video_file_path: "",
     video_file_name: "",
     video_mime: "",
+    weight_grams: "",
   });
   const [sale, setSale] = useState({
     customer: "",
@@ -467,6 +477,7 @@ export function InventoryPosModule() {
   const [quickListIndex, setQuickListIndex] = useState(0);
   const [quickSearch, setQuickSearch] = useState("");
   const [quickUnit, setQuickUnit] = useState<QuickUnit>("piece");
+  const [quickGramInput, setQuickGramInput] = useState("");
   const [shiftGroup, setShiftGroup] = useState<"A" | "B" | "C">("A");
   const [shiftStartTime, setShiftStartTime] = useState<Date | null>(null);
   const [shiftEndTime, setShiftEndTime] = useState<Date | null>(null);
@@ -477,6 +488,7 @@ export function InventoryPosModule() {
   const [shiftWeek, setShiftWeek] = useState<number>(1);
   const [shiftCustomerName, setShiftCustomerName] = useState<string>("");
   const [shiftCustomerPhone, setShiftCustomerPhone] = useState<string>("");
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<Set<string>>(new Set());
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const [previousDraftLines, setPreviousDraftLines] = useState<DraftLine[]>([]);
   const quickKbRef = useRef<HTMLDivElement>(null);
@@ -541,6 +553,7 @@ export function InventoryPosModule() {
     // Immediate state update for real-time sync
     const newProducts = Array.isArray(productsData?.products) ? productsData.products as Product[] : [];
     console.log("[refreshInventoryTables] Setting products state:", newProducts.length, "products");
+    console.log("[refreshInventoryTables] Product IDs:", newProducts.map(p => p.id));
     // Log زيت كريسطال stock for debugging
     const crystalOil = newProducts.find(p => p.name.includes('زيت كريسطال'));
     if (crystalOil) {
@@ -548,6 +561,7 @@ export function InventoryPosModule() {
     }
     setProducts(newProducts);
     setInvoices(invoicesData.invoices);
+    console.log("[refreshInventoryTables] State updated successfully - products.length =", newProducts.length);
   }, [token, user?.id]);
 
   // Debounced refresh to prevent rapid successive calls
@@ -566,17 +580,16 @@ export function InventoryPosModule() {
       setLoading(false);
       return;
     }
-    // Don't fetch inventory if user_id is not available yet
     if (!user?.id) {
       console.log("load: user_id not available yet, skipping inventory fetch");
       setLoading(false);
       return;
     }
+    console.log("load: Loading inventory for user:", user.id, "isAdmin:", isAdmin);
     setLoading(true);
     try {
-      const productsPromise = isAdmin
-        ? api<Product[]>("/super-admin/inventory-products", { token })
-        : api<ProductsResponse>("/inventory/products", { token });
+      // ALWAYS use user-specific endpoint to prevent showing other users' products
+      const productsPromise = api<ProductsResponse>("/inventory/products", { token });
 
       const [productsData, inv, br, prodRequests, prodLogistics, supHr, tlStaff] = await Promise.allSettled([
         productsPromise,
@@ -584,17 +597,17 @@ export function InventoryPosModule() {
         api<{
           branding: { activityType?: string; companyName?: string; logoDataUrl?: string };
         }>("/user/branding", { token }),
-        // Removed duplicate products fetch to improve performance
         fetchProductionRequestsBackend(token),
         fetchLogisticsQueueBackend(token),
         api<HrStaffRow[]>("/hr/employees", { token }),
         tlWorkers(token),
       ]);
       startTransition(() => {
-        // Ensure products are fetched from database directly
         const products = productsData.status === "fulfilled"
-          ? (Array.isArray(productsData.value) ? productsData.value : (Array.isArray(productsData.value?.products) ? productsData.value.products : []))
+          ? (Array.isArray(productsData.value?.products) ? productsData.value.products : [])
           : [];
+        console.log("load: Setting products state:", products.length, "products");
+        console.log("load: isAdmin was:", isAdmin, "- using user-specific endpoint");
         setProducts(products as Product[]);
         setInvoices(inv.status === "fulfilled" ? inv.value?.invoices || [] : []);
         if (prodRequests.status === "fulfilled") setProductionRequests(prodRequests.value || []);
@@ -616,15 +629,12 @@ export function InventoryPosModule() {
           setNewProduct((n) => ({ ...n, retail_type: act }));
         }
       });
-
-      // Removed duplicate refresh - load() already fetches inventory data
-      // This was causing double API calls on mount
     } catch (err) {
       console.error("[InventoryPosModule] load failed", err);
     } finally {
       setLoading(false);
     }
-  }, [token, user?.id]);
+  }, [token, user?.id, isAdmin]);
 
   // Realtime sync for inventory products using SSE (replaces polling and Supabase Realtime)
   console.log('[InventoryPosModule] Setting up SSE, enabled:', !!user?.id && !!token, 'user:', user?.id, 'token:', !!token);
@@ -669,9 +679,11 @@ export function InventoryPosModule() {
     }
   };
 
+  // Auto-load on mount only - not on token/user changes to prevent race conditions
   useEffect(() => {
+    console.log("useEffect: Calling load() on mount");
     void load();
-  }, [load]);
+  }, []);
 
   useEffect(() => {
     if (!token || !magicParam) {
@@ -853,11 +865,19 @@ export function InventoryPosModule() {
     try {
       // Restore stock for each line
       for (const line of previousDraftLines) {
-        await api(`/inventory/products/${line.product_id}/stock`, {
-          method: "PATCH",
-          token,
-          body: JSON.stringify({ stock_change: line.qty_pieces }),
-        });
+        if (line.qty_grams) {
+          await api(`/inventory/products/${line.product_id}/stock`, {
+            method: "PATCH",
+            token,
+            body: JSON.stringify({ stock_grams_change: line.qty_grams }),
+          });
+        } else {
+          await api(`/inventory/products/${line.product_id}/stock`, {
+            method: "PATCH",
+            token,
+            body: JSON.stringify({ stock_change: line.qty_pieces }),
+          });
+        }
       }
 
       // Restore draft lines
@@ -872,6 +892,7 @@ export function InventoryPosModule() {
             return {
               ...product,
               stock_pieces: Number(product.stock_pieces || 0) + restoredLine.qty_pieces,
+              stock_grams: Number(product.stock_grams || 0) + (restoredLine.qty_grams || 0),
             };
           }
           return product;
@@ -1055,6 +1076,7 @@ export function InventoryPosModule() {
         video_file_path: newProduct.video_file_path?.trim() || null,
         video_file_name: newProduct.video_file_name?.trim() || null,
         video_mime: newProduct.video_mime?.trim() || null,
+        weight_grams: Math.max(0, Number(newProduct.weight_grams) || 0),
       };
       const created = await api<ProductCreateResponse>("/inventory/products", {
         method: "POST",
@@ -1078,6 +1100,7 @@ export function InventoryPosModule() {
         video_file_path: "",
         video_file_name: "",
         video_mime: "",
+        weight_grams: "",
       }));
       toast.success(t("common.saved"));
     } catch (err) {
@@ -1175,6 +1198,7 @@ export function InventoryPosModule() {
           lines: draftLines.map((l) => ({
             product_id: l.product_id,
             qty_pieces: l.qty_pieces,
+            qty_grams: l.qty_grams,
             line_total: l.line_total,
           })),
           customer_name: isCreditSale ? sale.customer : null,
@@ -1578,14 +1602,20 @@ export function InventoryPosModule() {
 
       // Immediately remove from local state to prevent UI lag
       setProducts((prev) => prev.filter((p) => p.id !== productId));
+      console.log("handleDeleteProduct - Removed from local state");
 
       // Reload from database to ensure state is consistent
       const freshProductsResponse = await api<ProductsResponse>("/inventory/products", { token });
       const freshProducts = Array.isArray(freshProductsResponse?.products) ? freshProductsResponse.products as Product[] : [];
+      console.log("handleDeleteProduct - Fresh products from API:", freshProducts.length);
+      console.log("handleDeleteProduct - Fresh product IDs:", freshProducts.map(p => p.id));
+      
       setProducts(freshProducts);
+      console.log("handleDeleteProduct - Set products state:", freshProducts.length);
 
       // Force refresh inventory tables to ensure UI is updated
       await refreshInventoryTables();
+      console.log("handleDeleteProduct - Refresh complete");
 
       // Log the operation
       await logShiftOperation('حذف', `حذف المنتج: ${productId}`);
@@ -1660,6 +1690,46 @@ export function InventoryPosModule() {
 
   const handleClearOperationSelection = () => {
     setSelectedOperations(new Set());
+  };
+
+  const handleBulkDeleteInvoices = async () => {
+    if (!token) return;
+    const invoicesToDelete = invoices.filter(i => selectedInvoiceIds.has(i.id) && i.status !== "voided");
+    if (invoicesToDelete.length === 0) {
+      toast.info(locale.startsWith("ar") ? "يرجى تحديد فواتير للحذف" : "Please select invoices to delete");
+      return;
+    }
+    if (!window.confirm(locale.startsWith("ar") ? `هل أنت متأكد من حذف ${invoicesToDelete.length} فاتورة؟` : `Are you sure you want to delete ${invoicesToDelete.length} invoices?`)) return;
+    setIsDeletingAll(true);
+    try {
+      await Promise.all(invoicesToDelete.map(i => voidSale(i.id, true)));
+      setSelectedInvoiceIds(new Set());
+      toast.success(locale.startsWith("ar") ? `تم حذف ${invoicesToDelete.length} فاتورة` : `${invoicesToDelete.length} invoices deleted`);
+    } catch (err) {
+      toast.error(locale.startsWith("ar") ? "فشل الحذف" : "Failed to delete");
+    } finally {
+      setIsDeletingAll(false);
+    }
+  };
+
+  const handleToggleSelectAllInvoices = () => {
+    const activeInvoices = invoices.filter(i => i.status !== "voided");
+    const allSelected = activeInvoices.every(i => selectedInvoiceIds.has(i.id));
+    if (allSelected) {
+      setSelectedInvoiceIds(new Set());
+    } else {
+      setSelectedInvoiceIds(new Set(activeInvoices.map(i => i.id)));
+    }
+  };
+
+  const handleToggleSelectInvoice = (id: string) => {
+    const newSet = new Set(selectedInvoiceIds);
+    if (newSet.has(id)) {
+      newSet.delete(id);
+    } else {
+      newSet.add(id);
+    }
+    setSelectedInvoiceIds(newSet);
   };
 
   const handleEditProductChange = (productId: string, patch: Partial<Product>) => {
@@ -2409,53 +2479,88 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
   };
 
   const tryAddQuickLineForProductId = useCallback(
-    (productId: string, unitOverride?: QuickUnit) => {
+    (productId: string, unitOverride?: QuickUnit, gramOverride?: number) => {
       const u = unitOverride ?? quickUnit;
       const p = products.find((x) => x.id === productId);
       if (!p) return false;
-      const pp = piecesPerQuickUnit(p, u);
-      const reserved = draftLines
-        .filter((l) => l.product_id === p.id)
-        .reduce((s, l) => s + l.qty_pieces, 0);
-      const available = p.stock_pieces - reserved;
-      if (available < pp) {
-        playWarningSound();
-        // Allow adding to draft even if stock is insufficient - will be checked at sale confirmation
-        const lineTotal = pp * p.unit_price;
-        setDraftLines((d) => [
-          ...d,
-          {
-            id: crypto.randomUUID(),
-            product_id: p.id,
-            product_name: p.name,
-            qty_pieces: pp,
-            sale_unit: u,
-            line_total: lineTotal,
-          },
-        ]);
-        const n = products.length;
-        const idx = products.findIndex((x) => x.id === productId);
-        if (idx >= 0) setQuickListIndex(Math.min(idx + 1, Math.max(0, n - 1)));
-        return true;
+      
+      const weightPerUnit = Math.max(0, Number(p.weight_grams) || 0);
+      let qtyPieces: number;
+      let qtyGrams: number | undefined;
+      let lineTotal: number;
+      
+      if (u === "gram" || u === "kilogram") {
+        // Selling by weight
+        const gramValue = gramOverride || Number(quickGramInput) || 0;
+        if (gramValue <= 0) {
+          toast.error("يرجى إدخال وزن");
+          return false;
+        }
+        
+        const actualGrams = u === "kilogram" ? gramValue * 1000 : gramValue;
+        qtyGrams = actualGrams;
+        
+        // Calculate price based on weight proportion
+        const pricePerGram = p.unit_price / weightPerUnit;
+        lineTotal = actualGrams * pricePerGram;
+        
+        // For display, convert to pieces equivalent
+        qtyPieces = Math.floor(actualGrams / weightPerUnit) || 0;
+        
+        // Check stock in grams
+        const reservedGrams = draftLines
+          .filter((l) => l.product_id === p.id)
+          .reduce((s, l) => s + (l.qty_grams || 0), 0);
+        const availableGrams = (p.stock_grams || 0) - reservedGrams;
+        
+        if (availableGrams < actualGrams) {
+          playWarningSound();
+          toast.error(`المخزون غير كافٍ (${availableGrams}g متوفر، ${actualGrams}g مطلوب)`);
+        }
+      } else {
+        // Selling by pieces/box/bag
+        const pp = piecesPerQuickUnit(p, u);
+        qtyPieces = pp;
+        qtyGrams = undefined;
+        
+        const reserved = draftLines
+          .filter((l) => l.product_id === p.id)
+          .reduce((s, l) => s + l.qty_pieces, 0);
+        const available = p.stock_pieces - reserved;
+        
+        if (available < pp) {
+          playWarningSound();
+          // Allow adding to draft even if stock is insufficient - will be checked at sale confirmation
+        }
+        
+        lineTotal = pp * p.unit_price;
       }
-      const lineTotal = pp * p.unit_price;
+      
       setDraftLines((d) => [
         ...d,
         {
           id: crypto.randomUUID(),
           product_id: p.id,
           product_name: p.name,
-          qty_pieces: pp,
+          qty_pieces: qtyPieces,
+          qty_grams: qtyGrams,
           sale_unit: u,
           line_total: lineTotal,
         },
       ]);
+      
       const n = products.length;
       const idx = products.findIndex((x) => x.id === productId);
       if (idx >= 0) setQuickListIndex(Math.min(idx + 1, Math.max(0, n - 1)));
+      
+      // Clear gram input after adding
+      if (u === "gram" || u === "kilogram") {
+        setQuickGramInput("");
+      }
+      
       return true;
     },
-    [products, quickUnit, draftLines]
+    [products, quickUnit, draftLines, quickGramInput]
   );
 
   const resolveGhostBarcode = useCallback(
@@ -2525,8 +2630,11 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
             unit_price: 0,
             cost_price: 0,
             low_stock_alert: 10,
+            weight_grams: 0,
           }),
         });
+
+        console.log("[resolveGhostBarcode] Created new product with ID:", r.id);
 
         try {
           const info = await lookupBarcodeWithPrice(c);
@@ -2643,14 +2751,9 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
     onBarcodeScanned: useCallback(async (barcode: string) => {
       if (invTab !== "pos") return;
       
-      // إعادة جلب أحدث بيانات المخزون قبل البحث عن المنتج
-      try {
-        const freshProductsResponse = await api<ProductsResponse>("/inventory/products", { token });
-        const freshProducts = Array.isArray(freshProductsResponse?.products) ? freshProductsResponse.products as Product[] : [];
-        setProducts(freshProducts);
-        
-        // البحث عن المنتج بالباركود في البيانات المحدثة
-        const product = freshProducts.find(p => p.sku === barcode);
+      // Use locally cached products instead of refetching
+      // SSE will keep products up-to-date automatically
+      const product = products.find(p => p.sku === barcode);
         if (product) {
           console.log("[BarcodeScanner] Product found:", product.name, "stock_pieces:", product.stock_pieces, "unit_price:", product.unit_price);
           
@@ -2690,8 +2793,8 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
           
           // تحذير إذا كان السعر 0
           if (!product.unit_price || product.unit_price === 0) {
-            toast.warning(locale.startsWith("ar") 
-              ? "⚠️ سعر المنتج 0 - يرجى تعديل السعر قبل التأكيد" 
+            toast.warning(locale.startsWith("ar")
+              ? "⚠️ سعر المنتج 0 - يرجى تعديل السعر قبل التأكيد"
               : locale.startsWith("fr")
               ? "⚠️ Prix du produit 0 - Veuillez modifier le prix avant confirmation"
               : "⚠️ Product price is 0 - Please update price before confirmation");
@@ -2700,54 +2803,6 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
           // إذا لم يوجد المنتج، استخدم resolveGhostBarcode
           void resolveGhostBarcode(barcode);
         }
-      } catch (err) {
-        console.error("[BarcodeScanner] Error fetching fresh inventory:", err);
-        // في حالة الخطأ، نحاول استخدام البيانات المحلية
-        const product = products.find(p => p.sku === barcode);
-        if (product) {
-          // التحقق من المخزون الكافي قبل الإضافة
-          const reserved = draftLines.filter((l) => l.product_id === product.id).reduce((s, l) => s + l.qty_pieces, 0);
-          const available = product.stock_pieces - reserved;
-          const need = piecesPerQuickUnit(product, quickUnit);
-          
-          if (available < need) {
-            toast.error(t("inv.quickNoStock"));
-            return;
-          }
-          
-          setDraftLines(prev => {
-            const existing = prev.find(d => d.product_id === product.id);
-            if (existing) {
-              const newQty = existing.qty_pieces + need;
-              const unitPrice = product.unit_price || 0;
-              return prev.map(d => d.product_id === product.id 
-                ? { ...d, qty_pieces: newQty, line_total: newQty * unitPrice }
-                : d);
-            }
-            return [...prev, {
-              id: crypto.randomUUID(),
-              product_id: product.id,
-              product_name: product.name,
-              qty_pieces: need,
-              sale_unit: quickUnit,
-              line_total: need * (product.unit_price || 0)
-            }];
-          });
-          playSuccessSound();
-          toast.success(`${t("inv.barcodeScanned")}: ${product.name}`);
-          
-          // تحذير إذا كان السعر 0
-          if (!product.unit_price || product.unit_price === 0) {
-            toast.warning(locale.startsWith("ar") 
-              ? "⚠️ سعر المنتج 0 - يرجى تعديل السعر قبل التأكيد" 
-              : locale.startsWith("fr")
-              ? "⚠️ Prix du produit 0 - Veuillez modifier le prix avant confirmation"
-              : "⚠️ Product price is 0 - Please update price before confirmation");
-          }
-        } else {
-          void resolveGhostBarcode(barcode);
-        }
-      }
     }, [invTab, products, quickUnit, resolveGhostBarcode, t, user?.id, draftLines, locale]),
   });
 
@@ -2803,7 +2858,10 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
           const pp = piecesPerQuickUnit(p, qUnit);
           const reserved = draft.filter((l) => l.product_id === p.id).reduce((s, l) => s + l.qty_pieces, 0);
           const available = p.stock_pieces - reserved;
-          if (available < pp) return;
+          if (available < pp) {
+            toast.error(t("inv.stockInsufficientDetail", { available: String(available), required: String(pp) }));
+            return;
+          }
           const lineTotal = pp * p.unit_price;
           setDraftLines((d) => [
             ...d,
@@ -3500,6 +3558,54 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
                         </button>
                       ))}
                     </div>
+                    
+                    {/* Quick gram buttons when gram or kilogram is selected */}
+                    {(quickUnit === "gram" || quickUnit === "kilogram") && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-slate-400">{t("inv.quickGramButtons")}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {[100, 250, 500, 1000].map((grams) => (
+                            <button
+                              key={grams}
+                              type="button"
+                              onClick={() => {
+                                const p = filteredQuickProducts[quickListIndex];
+                                if (p) {
+                                  tryAddQuickLineForProductId(p.id, quickUnit, grams);
+                                }
+                              }}
+                              className="rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors active:scale-95 bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30"
+                            >
+                              {quickUnit === "kilogram" && grams === 1000 ? "1kg" : `${grams}g`}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            placeholder={quickUnit === "kilogram" ? "kg" : "g"}
+                            value={quickGramInput}
+                            onChange={(e) => setQuickGramInput(e.target.value)}
+                            className="h-8 w-24 bg-slate-800/80 border-slate-700 text-white text-xs"
+                            min="0"
+                            step={quickUnit === "kilogram" ? "0.1" : "1"}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const p = filteredQuickProducts[quickListIndex];
+                              if (p) {
+                                tryAddQuickLineForProductId(p.id, quickUnit, Number(quickGramInput));
+                              }
+                            }}
+                            className="rounded-lg px-3 py-1 text-xs font-bold cursor-pointer transition-colors active:scale-95 bg-[#0052CC] text-white"
+                          >
+                            {t("inv.add")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    
                     {filteredQuickProducts[quickListIndex] && (
                       <p className="text-xs text-slate-400">
                         {t("inv.quickLinePreview")}:{" "}
@@ -3553,7 +3659,9 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
                               {l.product_name}
                               <span className="text-slate-500 text-xs ms-1">
                                 · {t(`inv.unit.${l.sale_unit}`)}
-                                {l.sale_unit !== "piece"
+                                {l.sale_unit === "gram" || l.sale_unit === "kilogram"
+                                  ? ` (${l.qty_grams}g)`
+                                  : l.sale_unit !== "piece"
                                   ? ` (${l.qty_pieces} ${t("inv.piece")})`
                                   : ""}
                               </span>
@@ -3728,38 +3836,65 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
           )}
           <Card className="border-slate-800 bg-[#0a1628]/90">
             <CardHeader className="flex flex-row items-center justify-between">
-              <p className="font-black text-white">{t("inv.creditList")}</p>
-              {invoices.some(i => i.status !== "voided") && (
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  className="text-xs"
-                  disabled={isDeletingAll}
-                  onClick={async () => {
-                    if (isDeletingAll) return;
-                    if (confirm(locale.startsWith("ar") ? "هل أنت متأكد من حذف جميع الفواتير؟" : "Are you sure you want to delete all invoices?")) {
-                      setIsDeletingAll(true);
-                      try {
-                        await Promise.all(
-                          invoices.filter(i => i.status !== "voided").map(i => voidSale(i.id, true))
-                        );
-                        toast.success(locale.startsWith("ar") ? "تم حذف جميع الفواتير" : "All invoices deleted");
-                      } catch (err) {
-                        toast.error(locale.startsWith("ar") ? "فشل الحذف" : "Failed to delete");
-                      } finally {
-                        setIsDeletingAll(false);
-                      }
-                    }
-                  }}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleToggleSelectAllInvoices}
+                  className="hover:text-slate-300 transition-colors"
+                  title={locale.startsWith("ar") ? "تحديد الكل" : "Select All"}
                 >
-                  {isDeletingAll ? "جاري الحذف..." : (locale.startsWith("ar") ? "إلغاء الكل" : "Delete All")}
-                </Button>
-              )}
+                  {invoices.filter(i => i.status !== "voided").length > 0 && invoices.filter(i => i.status !== "voided").every(i => selectedInvoiceIds.has(i.id)) ? (
+                    <CheckSquare className="h-4 w-4" />
+                  ) : (
+                    <Square className="h-4 w-4" />
+                  )}
+                </button>
+                <p className="font-black text-white">{t("inv.creditList")}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {selectedInvoiceIds.size > 0 && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="text-xs"
+                    disabled={isDeletingAll}
+                    onClick={handleBulkDeleteInvoices}
+                  >
+                    {isDeletingAll ? "جاري الحذف..." : `حذف (${selectedInvoiceIds.size})`}
+                  </Button>
+                )}
+                {invoices.some(i => i.status !== "voided") && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="text-xs"
+                    disabled={isDeletingAll}
+                    onClick={async () => {
+                      if (isDeletingAll) return;
+                      if (confirm(locale.startsWith("ar") ? "هل أنت متأكد من حذف جميع الفواتير؟" : "Are you sure you want to delete all invoices?")) {
+                        setIsDeletingAll(true);
+                        try {
+                          await Promise.all(
+                            invoices.filter(i => i.status !== "voided").map(i => voidSale(i.id, true))
+                          );
+                          toast.success(locale.startsWith("ar") ? "تم حذف جميع الفواتير" : "All invoices deleted");
+                        } catch (err) {
+                          toast.error(locale.startsWith("ar") ? "فشل الحذف" : "Failed to delete");
+                        } finally {
+                          setIsDeletingAll(false);
+                        }
+                      }
+                    }}
+                  >
+                    {isDeletingAll ? "جاري الحذف..." : (locale.startsWith("ar") ? "إلغاء الكل" : "Delete All")}
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-slate-400 border-b border-slate-700">
+                    <th className="py-2 text-start w-8"></th>
                     <th className="py-2 text-start">{t("inv.customer")}</th>
                     <th className="py-2 text-start">{t("inv.total")}</th>
                     <th className="py-2 text-start">{t("inv.paid")}</th>
@@ -3770,7 +3905,19 @@ Apply the fix to ensure CSV/Excel imports work correctly.`
                 </thead>
                 <tbody>
                   {invoices.filter(i => i.status !== "voided" && i.credit > 0).map((i) => (
-                    <tr key={i.id} className="border-b border-slate-800/80 text-slate-200">
+                    <tr key={i.id} className={`border-b border-slate-800/80 text-slate-200 ${selectedInvoiceIds.has(i.id) ? "bg-emerald-500/10" : ""}`}>
+                      <td className="py-2">
+                        <button
+                          onClick={() => handleToggleSelectInvoice(i.id)}
+                          className="hover:text-slate-300 transition-colors"
+                        >
+                          {selectedInvoiceIds.has(i.id) ? (
+                            <CheckSquare className="h-4 w-4 text-emerald-400" />
+                          ) : (
+                            <Square className="h-4 w-4" />
+                          )}
+                        </button>
+                      </td>
                       <td className="py-2">{i.customer_name || "—"}</td>
                       <td className="py-2">{i.total}</td>
                       <td className="py-2">{i.paid}</td>

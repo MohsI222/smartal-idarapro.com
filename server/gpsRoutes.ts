@@ -208,7 +208,7 @@ router.get("/latest", extractMagicUserId, async (req, res) => {
     }
 
     const latest = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE user_id = ?
       ORDER BY timestamp DESC
       LIMIT 1
@@ -240,7 +240,7 @@ router.get("/user", authMiddleware, async (req, res) => {
     }
 
     const history = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE user_id = ?
       ORDER BY timestamp DESC
       LIMIT 100
@@ -373,7 +373,7 @@ router.get("/latest", extractMagicUserId, async (req, res) => {
     }
 
     const latest = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE user_id = ?
       ORDER BY timestamp DESC
       LIMIT 1
@@ -423,7 +423,7 @@ router.get("/worker/:workerId", authMiddleware, async (req, res) => {
 
     // Search GPS by employee_id (worker.id) with tenant user_id for safety
     const latest = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE employee_id = ? AND user_id = ?
       ORDER BY timestamp DESC
       LIMIT 1
@@ -462,7 +462,7 @@ router.get("/phone/:phoneNumber", authMiddleware, async (req, res) => {
 
     // Search GPS by phone number with tenant user_id for safety
     const latest = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE phone_number = ? AND user_id = ?
       ORDER BY timestamp DESC
       LIMIT 1
@@ -583,7 +583,7 @@ router.get("/history/:userId", async (req, res) => {
     }
 
     const history = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE user_id = ?
       ORDER BY timestamp DESC
       LIMIT 100
@@ -611,7 +611,7 @@ router.get("/public/:publicLinkId", authMiddleware, async (req, res) => {
     }
 
     const latest = await db.prepare(`
-      SELECT * FROM gps_tracking_logs
+      SELECT id, user_id, employee_id, latitude, longitude, accuracy, altitude, speed, heading, timestamp, context, public_link_id, phone_number FROM gps_tracking_logs
       WHERE user_id = ?
       ORDER BY timestamp DESC
       LIMIT 1

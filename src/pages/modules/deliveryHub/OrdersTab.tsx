@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loader2, MessageCircle, Phone, MapPin, ArrowRight, MessageSquare, X, Trash2, Printer, FileText } from "lucide-react";
+import { Loader2, MessageCircle, Phone, MapPin, ArrowRight, MessageSquare, X, Trash2, Printer, FileText, CheckSquare, Square } from "lucide-react";
 import {
   fetchOrders,
   pollStoreOrders,
@@ -74,6 +74,8 @@ export function OrdersTab({
   const [gpsDialogOpen, setGpsDialogOpen] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const ordersRef = useRef(orders);
   
   const NEXT_ACTION_LABEL = useMemo(() => ({
@@ -239,6 +241,53 @@ export function OrdersTab({
     } finally {
       setUpdatingId(null);
     }
+  }
+
+  async function handleBulkDelete(status: OrderStatus) {
+    if (!token) return;
+    const ordersToDelete = orders.filter(o => o.status === status && selectedOrderIds.has(o.id));
+    if (ordersToDelete.length === 0) {
+      toast.error("يرجى تحديد طلب واحد على الأقل للحذف");
+      return;
+    }
+    if (!confirm(`هل أنت متأكد من حذف ${ordersToDelete.length} طلب؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all(ordersToDelete.map(o => deleteOrder(token, o.id)));
+      onOrdersChange(orders.filter(o => !selectedOrderIds.has(o.id)));
+      setSelectedOrderIds(new Set());
+      toast.success(`تم حذف ${ordersToDelete.length} طلب بنجاح`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر حذف الطلبات");
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
+  function toggleSelectAll(status: OrderStatus) {
+    const statusOrders = orders.filter(o => o.status === status);
+    const allSelected = statusOrders.every(o => selectedOrderIds.has(o.id));
+    if (allSelected) {
+      // Deselect all
+      const newSet = new Set(selectedOrderIds);
+      statusOrders.forEach(o => newSet.delete(o.id));
+      setSelectedOrderIds(newSet);
+    } else {
+      // Select all
+      const newSet = new Set(selectedOrderIds);
+      statusOrders.forEach(o => newSet.add(o.id));
+      setSelectedOrderIds(newSet);
+    }
+  }
+
+  function toggleSelectOrder(orderId: string) {
+    const newSet = new Set(selectedOrderIds);
+    if (newSet.has(orderId)) {
+      newSet.delete(orderId);
+    } else {
+      newSet.add(orderId);
+    }
+    setSelectedOrderIds(newSet);
   }
 
   function handleViewInvoice(order: Order) {
@@ -464,8 +513,36 @@ export function OrdersTab({
         <Card key={status} className={`border-2 ${COLUMN_COLORS[status]}`}>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center justify-between text-base">
-              <span>{getStatusLabel(status)}</span>
-              <Badge variant="outline">{columns[status].length}</Badge>
+              <div className="flex items-center gap-2">
+                {(status === "completed" || status === "cancelled") && (
+                  <button
+                    onClick={() => toggleSelectAll(status)}
+                    className="hover:text-slate-300 transition-colors"
+                    title="تحديد الكل"
+                  >
+                    {columns[status].length > 0 && columns[status].every(o => selectedOrderIds.has(o.id)) ? (
+                      <CheckSquare className="h-4 w-4" />
+                    ) : (
+                      <Square className="h-4 w-4" />
+                    )}
+                  </button>
+                )}
+                <span>{getStatusLabel(status)}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">{columns[status].length}</Badge>
+                {(status === "completed" || status === "cancelled") && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-6 px-2 text-xs"
+                    disabled={bulkDeleting || selectedOrderIds.size === 0}
+                    onClick={() => handleBulkDelete(status)}
+                  >
+                    {bulkDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                  </Button>
+                )}
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 max-h-[65vh] overflow-y-auto">
@@ -473,9 +550,23 @@ export function OrdersTab({
               <p className="text-center text-xs text-slate-600 py-6">لا توجد طلبات</p>
             )}
             {columns[status].map((order, index) => (
-              <div key={`${order.id}-${index}`} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
+              <div key={`${order.id}-${index}`} className={`rounded-xl border bg-slate-950/50 p-3 space-y-2 ${selectedOrderIds.has(order.id) ? "border-emerald-500" : "border-slate-800"}`}>
                 <div className="flex items-center justify-between">
-                  <p className="font-semibold text-white">{order.customer_name}</p>
+                  <div className="flex items-center gap-2">
+                    {(status === "completed" || status === "cancelled") && (
+                      <button
+                        onClick={() => toggleSelectOrder(order.id)}
+                        className="hover:text-slate-300 transition-colors"
+                      >
+                        {selectedOrderIds.has(order.id) ? (
+                          <CheckSquare className="h-4 w-4 text-emerald-400" />
+                        ) : (
+                          <Square className="h-4 w-4" />
+                        )}
+                      </button>
+                    )}
+                    <p className="font-semibold text-white">{order.customer_name}</p>
+                  </div>
                   <span className="text-xs text-slate-500">{(order.total_amount || 0).toFixed(2)} DH</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">

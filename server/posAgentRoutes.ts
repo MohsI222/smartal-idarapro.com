@@ -416,7 +416,7 @@ router.post("/sales", async (req, res) => {
       token?: string;
       employee_id?: string;
       customer_name?: string;
-      lines?: Array<{ product_id: string; product_name: string; quantity: number; unit_price: number; line_total: number }>;
+      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; unit_price: number; line_total: number }>;
       total_amount?: number;
       paid_amount?: number;
       credit_amount?: number;
@@ -462,25 +462,49 @@ router.post("/sales", async (req, res) => {
     for (const line of lines) {
       const lineId = randomUUID();
       await db.prepare(
-        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, unit_price, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.unit_price, line.line_total);
+        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, quantity_grams, unit_price, line_total)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.quantity_grams || 0, line.unit_price, line.line_total);
 
       // Update inventory stock
-      await db.prepare(
-        `UPDATE inventory_products
-         SET stock_pieces = stock_pieces - ?, updated_at = NOW()
-         WHERE id = ? AND user_id = ?`
-      ).run(line.quantity, line.product_id, (tokenData as any).user_id);
+      if (line.quantity_grams && line.quantity_grams > 0) {
+        // Selling by grams
+        await db.prepare(
+          `UPDATE inventory_products
+           SET stock_grams = stock_grams - ?, updated_at = NOW()
+           WHERE id = ? AND user_id = ?`
+        ).run(line.quantity_grams, line.product_id, (tokenData as any).user_id);
 
-      console.log("[POS Agent] Stock updated for product:", line.product_id, "new stock:", line.quantity, "deducted");
+        // Recalculate stock_pieces after deducting grams
+        const product = await db.prepare(`SELECT weight_grams FROM inventory_products WHERE id = ?`).get(line.product_id) as { weight_grams?: number } | undefined;
+        if (product && product.weight_grams) {
+          await db.prepare(
+            `UPDATE inventory_products SET stock_pieces = FLOOR(stock_grams / ?) WHERE id = ?`
+          ).run(product.weight_grams, line.product_id);
+        }
+
+        console.log("[POS Agent] Stock updated (grams) for product:", line.product_id, "new stock deducted:", line.quantity_grams);
+      } else {
+        // Selling by pieces
+        await db.prepare(
+          `UPDATE inventory_products
+           SET stock_pieces = stock_pieces - ?, updated_at = NOW()
+           WHERE id = ? AND user_id = ?`
+        ).run(line.quantity, line.product_id, (tokenData as any).user_id);
+
+        console.log("[POS Agent] Stock updated (pieces) for product:", line.product_id, "new stock deducted:", line.quantity);
+      }
 
       // Emit SSE event for realtime sync to inventory dashboard
-      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productId: line.product_id, quantity: line.quantity });
+      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
 
       // Sync to Supabase for real-time updates
-      await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
+      if (line.quantity_grams) {
+        await updateSupabaseStock(line.product_id, -line.quantity_grams, (tokenData as any).user_id);
+      } else {
+        await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
+      }
     }
 
     // Get the created sale - optimized columns only
@@ -873,7 +897,7 @@ router.post("/standalone-sales", async (req, res) => {
       token?: string;
       employee_id?: string;
       customer_name?: string;
-      lines?: Array<{ product_id: string; product_name: string; quantity: number; unit_price: number; line_total: number }>;
+      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; unit_price: number; line_total: number }>;
       total_amount?: number;
       paid_amount?: number;
       credit_amount?: number;
@@ -919,25 +943,49 @@ router.post("/standalone-sales", async (req, res) => {
     for (const line of lines) {
       const lineId = randomUUID();
       await db.prepare(
-        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, unit_price, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.unit_price, line.line_total);
+        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, quantity_grams, unit_price, line_total)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.quantity_grams || 0, line.unit_price, line.line_total);
 
       // Update inventory stock
-      const updateResult = await db.prepare(
-        `UPDATE inventory_products
-         SET stock_pieces = stock_pieces - ?, updated_at = NOW()
-         WHERE id = ? AND user_id = ?`
-      ).run(line.quantity, line.product_id, (tokenData as any).user_id);
+      if (line.quantity_grams && line.quantity_grams > 0) {
+        // Selling by grams
+        await db.prepare(
+          `UPDATE inventory_products
+           SET stock_grams = stock_grams - ?, updated_at = NOW()
+           WHERE id = ? AND user_id = ?`
+        ).run(line.quantity_grams, line.product_id, (tokenData as any).user_id);
 
-      console.log("[POS Agent] Stock updated for product:", line.product_id, "new stock deducted:", line.quantity);
+        // Recalculate stock_pieces after deducting grams
+        const product = await db.prepare(`SELECT weight_grams FROM inventory_products WHERE id = ?`).get(line.product_id) as { weight_grams?: number } | undefined;
+        if (product && product.weight_grams) {
+          await db.prepare(
+            `UPDATE inventory_products SET stock_pieces = FLOOR(stock_grams / ?) WHERE id = ?`
+          ).run(product.weight_grams, line.product_id);
+        }
+
+        console.log("[POS Agent] Stock updated (grams) for product:", line.product_id, "new stock deducted:", line.quantity_grams);
+      } else {
+        // Selling by pieces
+        await db.prepare(
+          `UPDATE inventory_products
+           SET stock_pieces = stock_pieces - ?, updated_at = NOW()
+           WHERE id = ? AND user_id = ?`
+        ).run(line.quantity, line.product_id, (tokenData as any).user_id);
+
+        console.log("[POS Agent] Stock updated (pieces) for product:", line.product_id, "new stock deducted:", line.quantity);
+      }
 
       // Emit SSE event for realtime sync to inventory dashboard
-      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productId: line.product_id, quantity: line.quantity });
+      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
 
       // Sync to Supabase for real-time updates
-      await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
+      if (line.quantity_grams) {
+        await updateSupabaseStock(line.product_id, -line.quantity_grams, (tokenData as any).user_id);
+      } else {
+        await updateSupabaseStock(line.product_id, -line.quantity, (tokenData as any).user_id);
+      }
     }
 
     // Get the created sale - optimized columns only
@@ -1412,7 +1460,7 @@ router.post("/standalone-returns", async (req, res) => {
     const { token, employee_id, lines, total_amount } = req.body as {
       token?: string;
       employee_id?: string;
-      lines?: Array<{ product_id: string; product_name: string; quantity: number; unit_price: number; line_total: number }>;
+      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; unit_price: number; line_total: number }>;
       total_amount?: number;
     };
 

@@ -37,21 +37,7 @@ export function OnlineStatusIndicator() {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
-    // Periodic sync check (every 30 seconds when online)
-    const syncInterval = setInterval(() => {
-      if (isOnline && !isSyncing) {
-        updatePendingCount();
-        if (pendingCount > 0) {
-          syncPendingOperations();
-        }
-      }
-    }, 30000);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-      clearInterval(syncInterval);
-    };
+    // Periodic sync check removed to reduce egress. Sync happens on online event only.
   }, [isOnline, isSyncing, pendingCount]);
 
   const updatePendingCount = async () => {
