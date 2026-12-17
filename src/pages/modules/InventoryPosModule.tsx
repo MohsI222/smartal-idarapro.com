@@ -1699,14 +1699,20 @@ export function InventoryPosModule() {
       toast.info(locale.startsWith("ar") ? "يرجى تحديد فواتير للحذف" : "Please select invoices to delete");
       return;
     }
-    if (!window.confirm(locale.startsWith("ar") ? `هل أنت متأكد من حذف ${invoicesToDelete.length} فاتورة؟` : `Are you sure you want to delete ${invoicesToDelete.length} invoices?`)) return;
+    if (!window.confirm(locale.startsWith("ar") ? `هل أنت متأكد من إلغاء ${invoicesToDelete.length} فاتورة؟` : `Are you sure you want to void ${invoicesToDelete.length} invoices?`)) return;
     setIsDeletingAll(true);
     try {
-      await Promise.all(invoicesToDelete.map(i => voidSale(i.id, true)));
-      setSelectedInvoiceIds(new Set());
-      toast.success(locale.startsWith("ar") ? `تم حذف ${invoicesToDelete.length} فاتورة` : `${invoicesToDelete.length} invoices deleted`);
+      const results = await Promise.allSettled(invoicesToDelete.map(i => voidSale(i.id, true)));
+      const failed = results.filter(r => r.status === 'rejected').length;
+      if (failed > 0) {
+        toast.error(locale.startsWith("ar") ? `فشل إلغاء ${failed} فاتورة` : `Failed to void ${failed} invoices`);
+      } else {
+        setSelectedInvoiceIds(new Set());
+        toast.success(locale.startsWith("ar") ? `تم إلغاء ${invoicesToDelete.length} فاتورة` : `${invoicesToDelete.length} invoices voided`);
+      }
     } catch (err) {
-      toast.error(locale.startsWith("ar") ? "فشل الحذف" : "Failed to delete");
+      console.error("[handleBulkDeleteInvoices] Error:", err);
+      toast.error(locale.startsWith("ar") ? "فشل الإلغاء" : "Failed to void");
     } finally {
       setIsDeletingAll(false);
     }

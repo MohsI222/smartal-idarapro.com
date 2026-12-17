@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { User, ShoppingCart, Clock, LogOut, Settings, BarChart3, Package, Search, Scan, Filter, X, Check, Home, Download, FileText, Camera, CameraOff, Trash2, Upload } from "lucide-react";
+import { User, ShoppingCart, Clock, LogOut, Settings, BarChart3, Package, Search, Scan, Filter, X, Check, Home, Download, FileText, Camera, CameraOff, Trash2, Upload, CheckSquare, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -2122,6 +2122,16 @@ export function PosAgentApp() {
     });
   };
 
+  const toggleSelectAllSales = () => {
+    if (!sales || sales.length === 0) return;
+    const allSelected = sales.every(s => selectedSales.has(s.id));
+    if (allSelected) {
+      setSelectedSales(new Set());
+    } else {
+      setSelectedSales(new Set(sales.map(s => s.id)));
+    }
+  };
+
   const deleteSale = async (saleId: string) => {
     try {
       const response = await api<{ success: boolean; message: string }>(`/pos-agent/standalone-sales/${saleId}`, {
@@ -3957,7 +3967,20 @@ export function PosAgentApp() {
             <Card className="bg-white/10 backdrop-blur-md border-white/20">
               <CardHeader>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <CardTitle className="text-white">{getText("recentSales")}</CardTitle>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={toggleSelectAllSales}
+                      className="hover:text-white/70 transition-colors"
+                      title={locale.startsWith("ar") ? "تحديد الكل" : "Select All"}
+                    >
+                      {sales && sales.length > 0 && sales.every(s => selectedSales.has(s.id)) ? (
+                        <CheckSquare className="w-4 h-4" />
+                      ) : (
+                        <Square className="w-4 h-4" />
+                      )}
+                    </button>
+                    <CardTitle className="text-white">{getText("recentSales")}</CardTitle>
+                  </div>
                   <div className="flex items-center gap-2">
                     {selectedSales.size > 0 && (
                       <Button
