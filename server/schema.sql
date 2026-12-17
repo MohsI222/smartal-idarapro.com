@@ -250,12 +250,17 @@ CREATE TABLE IF NOT EXISTS inventory_products (
   pieces_per_carton INTEGER NOT NULL DEFAULT 1,
   unit_price DOUBLE PRECISION NOT NULL DEFAULT 0,
   stock_pieces INTEGER NOT NULL DEFAULT 0,
+  stock_grams DOUBLE PRECISION NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   unit_kind TEXT NOT NULL DEFAULT 'piece',
   cost_price DOUBLE PRECISION NOT NULL DEFAULT 0,
   expiry_date TEXT,
-  low_stock_alert INTEGER NOT NULL DEFAULT 10
+  low_stock_alert INTEGER NOT NULL DEFAULT 10,
+  weight_grams DOUBLE PRECISION NOT NULL DEFAULT 0
 );
+
+-- Add stock_grams column if not exists (for existing databases)
+ALTER TABLE inventory_products ADD COLUMN IF NOT EXISTS stock_grams DOUBLE PRECISION NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS pos_invoices (
   id TEXT PRIMARY KEY,
@@ -965,6 +970,9 @@ CREATE TABLE IF NOT EXISTS pos_agent_sales_lines (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pos_agent_sales_lines_sale_id ON pos_agent_sales_lines(sale_id);
+
+-- Add quantity_grams column to pos_agent_sales_lines table
+ALTER TABLE pos_agent_sales_lines ADD COLUMN IF NOT EXISTS quantity_grams DOUBLE PRECISION DEFAULT 0;
 
 -- POS Agent Attendance Table
 CREATE TABLE IF NOT EXISTS pos_agent_attendance (

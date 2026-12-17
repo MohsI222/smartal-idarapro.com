@@ -32,15 +32,18 @@ type Product = {
   sku: string;
   unit_price: number;
   stock_pieces: number;
+  stock_grams?: number;
   unit_kind: string;
   pieces_per_carton: number;
   image_url?: string;
+  weight_grams?: number;
 };
 
 type SaleLine = {
   product_id: string;
   product_name: string;
   quantity: number;
+  quantity_grams?: number;
   unit_price: number;
   line_total: number;
 };
@@ -119,8 +122,11 @@ export function PosAgentApp() {
     stock_pieces: "",
     unit_kind: "",
     pieces_per_carton: "",
+    weight_grams: "",
     image_url: ""
   });
+  const [saleUnit, setSaleUnit] = useState<"piece" | "gram" | "kilogram">("piece");
+  const [gramInput, setGramInput] = useState("");
   const [lastSale, setLastSale] = useState<Sale | null>(null);
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [newProductBarcode, setNewProductBarcode] = useState("");
@@ -404,31 +410,9 @@ export function PosAgentApp() {
   //   }
   // });
 
-  // Polling for inventory sync - using Neon as source of truth instead of Supabase Realtime
-  // Increased to 15 seconds to reduce bandwidth consumption
-  useEffect(() => {
-    if (!sessionToken) return;
-
-    const interval = setInterval(async () => {
-      try {
-        const response = await api<{ success: boolean; products: Product[] }>(`/inventory/standalone-products?token=${sessionToken}`);
-        if (response.success) {
-          console.log("[PosAgentApp] Polling - Loaded products:", response.products.length);
-          setProducts(response.products);
-          // Respect search query when updating filtered products
-          if (searchQuery.trim()) {
-            handleSearch(searchQuery);
-          } else {
-            setFilteredProducts(response.products);
-          }
-        }
-      } catch (error) {
-        console.error("[PosAgentApp] Error polling products:", error);
-      }
-    }, 15000); // Poll every 15 seconds (reduced from 5s to save bandwidth)
-
-    return () => clearInterval(interval);
-  }, [sessionToken, searchQuery]);
+  // Use SSE for inventory sync instead of polling to reduce egress
+  // Comment: Polling removed to reduce Supabase egress. SSE will handle real-time updates.
+  // If SSE is not available, user can manually refresh with a button.
 
   const loadEmployees = async () => {
     try {
@@ -541,6 +525,7 @@ export function PosAgentApp() {
         stock_pieces: parseInt(productFormData.stock_pieces) || 0,
         unit_kind: productFormData.unit_kind || "piece",
         pieces_per_carton: parseInt(productFormData.pieces_per_carton) || 1,
+        weight_grams: parseFloat(productFormData.weight_grams) || 0,
         image_url: productFormData.image_url || null
       };
 
@@ -580,6 +565,7 @@ export function PosAgentApp() {
           stock_pieces: "",
           unit_kind: "",
           pieces_per_carton: "",
+          weight_grams: "",
           image_url: ""
         });
         await loadProducts();
@@ -1102,6 +1088,7 @@ export function PosAgentApp() {
         stock_pieces: product.stock_pieces.toString(),
         unit_kind: product.unit_kind,
         pieces_per_carton: product.pieces_per_carton.toString(),
+        weight_grams: product.weight_grams?.toString() || "",
         image_url: product.image_url || ""
       });
     } else {
@@ -1239,29 +1226,81 @@ export function PosAgentApp() {
   const addToCart = (product: Product) => {
     // Use functional state update to avoid race conditions with rapid scans
     setCart(prevCart => {
-      // Check if product has sufficient stock
-      const currentQuantityInCart = prevCart.find(line => line.product_id === product.id)?.quantity || 0;
-      if (product.stock_pieces <= currentQuantityInCart) {
-        toast.error(`${getText("insufficientStock")}: ${product.name} (${product.stock_pieces} ${getText("piece")})`);
-        playWarningSound();
-        return prevCart;
-      }
+      // Check if selling by weight
+      if (saleUnit === "gram" || saleUnit === "kilogram") {
+        const weightPerUnit = Math.max(0, Number(product.weight_grams) || 0);
+        const gramValue = Number(gramInput) || 0;
+        
+        if (gramValue <= 0) {
+          toast.error(`يرجى إدخال وزن`);
+          playWarningSound();
+          return prevCart;
+        }
 
-      const existingLine = prevCart.find(line => line.product_id === product.id);
-      if (existingLine) {
-        return prevCart.map(line =>
-          line.product_id === product.id
-            ? { ...line, quantity: line.quantity + 1, line_total: (line.quantity + 1) * line.unit_price }
-            : line
-        );
+        const actualGrams = saleUnit === "kilogram" ? gramValue * 1000 : gramValue;
+        
+        // Check stock in grams
+        const currentQuantityInCart = prevCart.find(line => line.product_id === product.id)?.quantity_grams || 0;
+        const availableGrams = (product.stock_grams || 0) - currentQuantityInCart;
+        
+        if (availableGrams < actualGrams) {
+          toast.error(`${getText("insufficientStock")}: ${product.name} (${availableGrams}g متوفر، ${actualGrams}g مطلوب)`);
+          playWarningSound();
+          return prevCart;
+        }
+
+        // Calculate price based on weight
+        const pricePerGram = product.unit_price / weightPerUnit;
+        const lineTotal = actualGrams * pricePerGram;
+        const piecesEquivalent = Math.floor(actualGrams / weightPerUnit) || 0;
+
+        const existingLine = prevCart.find(line => line.product_id === product.id);
+        if (existingLine) {
+          return prevCart.map(line =>
+            line.product_id === product.id
+              ? { 
+                  ...line, 
+                  quantity: piecesEquivalent,
+                  quantity_grams: (line.quantity_grams || 0) + actualGrams,
+                  line_total: line.line_total + lineTotal 
+                }
+              : line
+          );
+        } else {
+          return [...prevCart, {
+            product_id: product.id,
+            product_name: product.name,
+            quantity: piecesEquivalent,
+            quantity_grams: actualGrams,
+            unit_price: product.unit_price,
+            line_total: lineTotal
+          }];
+        }
       } else {
-        return [...prevCart, {
-          product_id: product.id,
-          product_name: product.name,
-          quantity: 1,
-          unit_price: product.unit_price,
-          line_total: product.unit_price
-        }];
+        // Selling by pieces
+        const currentQuantityInCart = prevCart.find(line => line.product_id === product.id)?.quantity || 0;
+        if (product.stock_pieces <= currentQuantityInCart) {
+          toast.error(`${getText("insufficientStock")}: ${product.name} (${product.stock_pieces} ${getText("piece")})`);
+          playWarningSound();
+          return prevCart;
+        }
+
+        const existingLine = prevCart.find(line => line.product_id === product.id);
+        if (existingLine) {
+          return prevCart.map(line =>
+            line.product_id === product.id
+              ? { ...line, quantity: line.quantity + 1, line_total: (line.quantity + 1) * line.unit_price }
+              : line
+          );
+        } else {
+          return [...prevCart, {
+            product_id: product.id,
+            product_name: product.name,
+            quantity: 1,
+            unit_price: product.unit_price,
+            line_total: product.unit_price
+          }];
+        }
       }
     });
   };
@@ -3446,6 +3485,53 @@ export function PosAgentApp() {
                   <CardTitle className="text-white">{getText("cart")}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {/* Unit Selection */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-white/70">وحدة البيع / Sale Unit</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {["piece", "gram", "kilogram"].map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => setSaleUnit(u as "piece" | "gram" | "kilogram")}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                            saleUnit === u
+                              ? "bg-green-600 text-white"
+                              : "bg-white/10 border-white/20 text-white/70 hover:bg-white/20"
+                          }`}
+                        >
+                          {u === "piece" ? "قطعة / Piece" : u === "gram" ? "جرام / Gram" : "كيلو / Kilogram"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Quick Gram Buttons */}
+                  {(saleUnit === "gram" || saleUnit === "kilogram") && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-white/70">وزن سريع / Quick Weight</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {[100, 250, 500, 1000].map((grams) => (
+                          <button
+                            key={grams}
+                            type="button"
+                            onClick={() => setGramInput(String(grams))}
+                            className="rounded-lg px-3 py-1.5 text-xs font-bold bg-white/10 border-white/20 text-white/70 hover:bg-white/20 cursor-pointer"
+                          >
+                            {grams}g
+                          </button>
+                        ))}
+                      </div>
+                      <Input
+                        type="number"
+                        placeholder="أدخل الوزن بالجرام / Enter weight in grams"
+                        value={gramInput}
+                        onChange={(e) => setGramInput(e.target.value)}
+                        className="bg-white/10 border-white/20 text-white placeholder:text-white/50"
+                      />
+                    </div>
+                  )}
+
                   {cart.length === 0 ? (
                     <div className="text-center py-8 text-white/50">
                       <ShoppingCart className="w-12 h-12 mx-auto mb-2 opacity-50" />
@@ -3461,7 +3547,10 @@ export function PosAgentApp() {
                           >
                             <div className="flex-1 min-w-0">
                               <p className="text-white text-sm font-medium truncate">{line.product_name}</p>
-                              <p className="text-white/70 text-xs">{line.unit_price} {getText("currency")} × {line.quantity}</p>
+                              <p className="text-white/70 text-xs">
+                                {line.unit_price} {getText("currency")} × {line.quantity}
+                                {line.quantity_grams && ` (${line.quantity_grams}g)`}
+                              </p>
                             </div>
                             <div className="flex items-center gap-2">
                               <Button

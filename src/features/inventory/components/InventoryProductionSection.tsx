@@ -258,7 +258,10 @@ export function InventoryProductionSection({
             </div>
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-950/20 p-3 text-xs text-slate-300">
               <p className="font-semibold text-cyan-200">
-                {t("inv.production.rhSync", { staff: String(safeHrStaff.length), workers: String(safeTlWorkerList.length) })}
+                {t("inv.production.rhSync", { 
+                  staff: safeHrStaff?.length ?? 0, 
+                  workers: safeTlWorkerList?.length ?? 0 
+                })}
               </p>
               <p className="mt-1 text-slate-500">
                 {ctxWorker

@@ -117,7 +117,7 @@ router.get('/units', async (req: Request, res: Response) => {
     const tenantId = getTenantId(req);
     // Include both tenant-specific units and default units
     const result = await getPool().query(
-      `SELECT * FROM inventory_units 
+      `SELECT id, code, name_ar, name_en, tenant_id FROM inventory_units 
        WHERE tenant_id = $1 OR tenant_id = 'default' 
        ORDER BY code`,
       [tenantId]
@@ -302,7 +302,7 @@ router.post('/ingredients/:id/adjust', async (req: Request, res: Response) => {
 
     // Get current stock
     const current = await getPool().query(
-      `SELECT * FROM inventory_ingredients WHERE id = $1 AND tenant_id = $2`,
+      `SELECT id, tenant_id, ingredient_id, current_stock, min_stock_threshold, unit_id FROM inventory_ingredients WHERE id = $1 AND tenant_id = $2`,
       [req.params.id, tenantId]
     );
 
@@ -372,7 +372,7 @@ router.get('/recipes', async (req: Request, res: Response) => {
     const tenantId = getTenantId(req);
     const whereClause = buildTenantWhereClause(tenantId, 'r');
     const result = await getPool().query(
-      `SELECT * FROM inventory_recipes r
+      `SELECT id, tenant_id, product_id, product_name, is_active, created_at FROM inventory_recipes r
        WHERE ${whereClause} AND r.is_active = 1
        ORDER BY r.product_name`
     );
@@ -387,7 +387,7 @@ router.get('/recipes/:id', async (req: Request, res: Response) => {
   try {
     const tenantId = getTenantId(req);
     const result = await getPool().query(
-      `SELECT * FROM inventory_recipes
+      `SELECT id, tenant_id, product_id, product_name, is_active, created_at FROM inventory_recipes
        WHERE id = $1 AND tenant_id = $2`,
       [req.params.id, tenantId]
     );
@@ -417,7 +417,7 @@ router.get('/recipes/by-product/:productId', async (req: Request, res: Response)
   try {
     const tenantId = getTenantId(req);
     const result = await getPool().query(
-      `SELECT * FROM inventory_recipes
+      `SELECT id, tenant_id, product_id, product_name, is_active, created_at FROM inventory_recipes
        WHERE product_id = $1 AND tenant_id = $2 AND is_active = 1`,
       [req.params.productId, tenantId]
     );
@@ -588,7 +588,7 @@ router.get('/recipes/:id/cost', async (req: Request, res: Response) => {
     const tenantId = getTenantId(req);
 
     const recipe = await getPool().query(
-      `SELECT * FROM inventory_recipes WHERE id = $1 AND tenant_id = $2`,
+      `SELECT id, tenant_id, product_id, product_name, is_active, created_at FROM inventory_recipes WHERE id = $1 AND tenant_id = $2`,
       [req.params.id, tenantId]
     );
 
@@ -880,7 +880,7 @@ router.post('/orders/:orderId/deduct-stock', async (req: Request, res: Response)
     for (const item of orderItemsResult.rows) {
       // Get recipe for this product
       const recipeResult = await pool.query(
-        `SELECT * FROM inventory_recipes
+        `SELECT id, tenant_id, product_id, product_name, is_active, created_at FROM inventory_recipes
          WHERE product_id = $1 AND tenant_id = $2 AND is_active = 1`,
         [item.product_id, tenantId]
       );

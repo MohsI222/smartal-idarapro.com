@@ -6,6 +6,7 @@ export type Product = {
   pieces_per_carton: number;
   unit_price: number;
   stock_pieces: number;
+  stock_grams?: number;
   unit_kind?: string;
   cost_price?: number;
   expiry_date?: string | null;
@@ -14,6 +15,7 @@ export type Product = {
   video_file_path?: string | null;
   video_file_name?: string | null;
   video_mime?: string | null;
+  weight_grams?: number;
 };
 
 export type Invoice = {
@@ -27,13 +29,14 @@ export type Invoice = {
   created_at: string;
 };
 
-export type QuickUnit = "piece" | "box" | "bag";
+export type QuickUnit = "piece" | "box" | "bag" | "gram" | "kilogram";
 
 export type DraftLine = {
   id: string;
   product_id: string;
   product_name: string;
   qty_pieces: number;
+  qty_grams?: number;
   sale_unit: QuickUnit;
   line_total: number;
 };
@@ -49,6 +52,7 @@ export type ProductWritePayload = {
   pieces_per_carton: number;
   unit_price: number;
   stock_pieces: number;
+  stock_grams?: number;
   unit_kind: string;
   cost_price: number;
   expiry_date?: string | null;
@@ -57,6 +61,7 @@ export type ProductWritePayload = {
   video_file_path?: string | null;
   video_file_name?: string | null;
   video_mime?: string | null;
+  weight_grams?: number;
 };
 
 export type ProductionBomItem = {
@@ -113,6 +118,7 @@ export type NewProductFormState = {
   video_file_path?: string;
   video_file_name?: string;
   video_mime?: string;
+  weight_grams?: string;
 };
 
 export type SaleFormState = {

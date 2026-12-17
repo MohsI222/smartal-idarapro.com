@@ -1904,12 +1904,13 @@ app.delete("/api/super-admin/hr-employees/:id", authMiddleware, platformSettings
   }
 });
 
-app.get("/api/super-admin/hr-absence-records", authMiddleware, platformSettingsEditor, async (_req, res) => {
+app.get("/api/super-admin/hr-absence-records", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
-    // Get all HR absence records (bypass RLS) - optimized columns
+    const { limit = 100, offset = 0 } = req.query;
+    // Get all HR absence records (bypass RLS) - optimized columns with pagination
     const records = await db
-      .prepare(`SELECT id, user_id, employee_id, employee_name, start_date, end_date, reason, status, created_at FROM hr_absence_records ORDER BY created_at DESC`)
-      .all();
+      .prepare(`SELECT id, user_id, employee_id, from_date, to_date, reason, return_date, created_at FROM hr_absence_records ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .all(Number(limit), Number(offset));
     res.json(records);
   } catch (error) {
     console.error("[Super Admin] Error fetching HR absence records:", error);
@@ -1953,12 +1954,13 @@ app.delete("/api/super-admin/hr-absence-records/:id", authMiddleware, platformSe
   }
 });
 
-app.get("/api/super-admin/shift-reports", authMiddleware, platformSettingsEditor, async (_req, res) => {
+app.get("/api/super-admin/shift-reports", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
-    // Get all shift reports (bypass RLS) - optimized columns
+    const { limit = 100, offset = 0 } = req.query;
+    // Get all shift reports (bypass RLS) - use actual columns from table
     const reports = await db
-      .prepare(`SELECT id, user_id, employee_id, employee_name, shift_date, start_time, end_time, cash_sales, card_sales, total_sales, created_at FROM shift_reports ORDER BY shift_date DESC`)
-      .all();
+      .prepare(`SELECT id, user_id, shift_date, shift_group, start_time, customer_name, customer_number, week, operations_log, sales_count, stock_add_count, stock_edit_count, total_operations, created_at, updated_at FROM shift_reports ORDER BY shift_date DESC LIMIT ? OFFSET ?`)
+      .all(Number(limit), Number(offset));
     res.json(reports);
   } catch (error) {
     console.error("[Super Admin] Error fetching shift reports:", error);
@@ -2212,11 +2214,15 @@ app.delete("/api/super-admin/vendor-stores/:id", authMiddleware, platformSetting
 });
 
 // Vendor Store Management
-app.get("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor, async (_req, res) => {
+app.get("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
     const pool = getPool();
+    const { limit = 50, offset = 0 } = req.query;
     const stores = await pool.query(`
-      SELECT vs.*,
+      SELECT vs.id, vs.user_id, vs.store_name, vs.store_url, vs.referral_code,
+             vs.commission_rate, vs.commission_type, vs.commission_fixed_amount,
+             vs.per_unit_commission, vs.platform_earnings, vs.store_earnings,
+             vs.is_active, vs.created_at,
              u.name as owner_name,
              u.email as owner_email,
              (SELECT COUNT(*) FROM affiliate_transactions WHERE store_id = vs.id) as transaction_count,
@@ -2224,7 +2230,8 @@ app.get("/api/super-admin/vendor-stores", authMiddleware, platformSettingsEditor
       FROM vendor_stores vs
       LEFT JOIN users u ON vs.user_id = u.id
       ORDER BY vs.created_at DESC
-    `).then(r => r.rows);
+      LIMIT $1 OFFSET $2
+    `, [Number(limit), Number(offset)]).then(r => r.rows);
     res.json(stores);
   } catch (error) {
     console.error("[Super Admin] Error fetching vendor stores:", error);
@@ -2277,9 +2284,11 @@ app.put("/api/super-admin/vendor-stores/:id/commission", authMiddleware, platfor
 // Affiliate Transactions Management
 app.get("/api/super-admin/affiliate-transactions", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
-    const { status, store_id } = req.query;
+    const { status, store_id, limit = 50, offset = 0 } = req.query;
     let query = `
-      SELECT at.*, u.name as referral_user_name, u.email as referral_user_email,
+      SELECT at.id, at.transaction_type, at.amount, at.commission_amount, at.platform_commission,
+             at.store_commission, at.status, at.created_at, at.store_id, at.referral_user_id,
+             u.name as referral_user_name, u.email as referral_user_email,
              cu.name as customer_name, cu.email as customer_email,
              vs.store_name
       FROM affiliate_transactions at
@@ -2299,7 +2308,8 @@ app.get("/api/super-admin/affiliate-transactions", authMiddleware, platformSetti
       params.push(store_id);
     }
 
-    query += " ORDER BY at.created_at DESC LIMIT 100";
+    query += " ORDER BY at.created_at DESC LIMIT ? OFFSET ?";
+    params.push(Number(limit), Number(offset));
 
     const transactions = await db.prepare(query).all(...params);
     res.json(transactions);
@@ -2402,16 +2412,12 @@ app.post("/api/auth/logout", authMiddleware, async (req, res) => {
 app.get("/api/shift-reports", authMiddleware, async (req, res) => {
   try {
     const userId = (req as express.Request & { userId: string }).userId;
+    const { limit = 50, offset = 0 } = req.query;
     console.log("[Server /api/shift-reports] Fetching reports for userId:", userId);
     const reports = await db
-      .prepare(`SELECT * FROM shift_reports WHERE user_id = ? ORDER BY shift_date DESC`)
-      .all(userId);
+      .prepare(`SELECT id, user_id, shift_date, shift_group, start_time, customer_name, customer_number, week, operations_log, sales_count, stock_add_count, stock_edit_count, total_operations, created_at, updated_at FROM shift_reports WHERE user_id = ? ORDER BY shift_date DESC LIMIT ? OFFSET ?`)
+      .all(userId, Number(limit), Number(offset));
     console.log("[Server /api/shift-reports] Found reports:", reports.length);
-    // Log first report's user_id to verify
-    if (reports.length > 0) {
-      console.log("[Server /api/shift-reports] First report user_id:", (reports[0] as any).user_id);
-      console.log("[Server /api/shift-reports] Last report user_id:", (reports[reports.length - 1] as any).user_id);
-    }
     res.json(reports);
   } catch (error) {
     console.error("[User] Error fetching shift reports:", error);
@@ -3001,12 +3007,19 @@ app.get("/api/subscription/status", authMiddleware, async (req, res) => {
   res.json({ subscription: sub ?? null });
 });
 
-app.get("/api/admin/pending", authMiddleware, superAdminOnly, async (_req, res) => {
+app.get("/api/admin/pending", authMiddleware, superAdminOnly, async (req, res) => {
+  const { limit = 50, offset = 0 } = req.query;
   const rows = await db
     .prepare(
-      `SELECT s.*, u.email, u.name as user_name FROM subscriptions s JOIN users u ON u.id = s.user_id WHERE s.status = 'pending' ORDER BY s.created_at ASC`
+      `SELECT s.id, s.user_id, s.plan_id, s.modules, s.payment_method, s.status, s.created_at, s.reviewed_at, s.ends_at,
+             u.email, u.name as user_name
+       FROM subscriptions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.status = 'pending'
+       ORDER BY s.created_at ASC
+       LIMIT ? OFFSET ?`
     )
-    .all();
+    .all(Number(limit), Number(offset));
   res.json({ pending: rows });
 });
 
@@ -3074,14 +3087,16 @@ app.post("/api/admin/approve/:subId", authMiddleware, superAdminOnly, async (req
   res.json({ ok: true, referralNotifyUrl, adminWhatsAppAckUrl });
 });
 
-app.get("/api/admin/referral-rewards", authMiddleware, superAdminOnly, async (_req, res) => {
+app.get("/api/admin/referral-rewards", authMiddleware, superAdminOnly, async (req, res) => {
+  const { limit = 50, offset = 0 } = req.query;
   const rewards = await db
     .prepare(
       `SELECT r.id, r.user_id, r.tier, r.status, r.created_at, u.email, u.name as user_name
        FROM referral_rewards r JOIN users u ON u.id = r.user_id
-       WHERE r.status = 'pending' ORDER BY r.created_at ASC`
+       WHERE r.status = 'pending' ORDER BY r.created_at ASC
+       LIMIT ? OFFSET ?`
     )
-    .all();
+    .all(Number(limit), Number(offset));
   res.json({ rewards });
 });
 
@@ -3125,7 +3140,8 @@ app.post("/api/admin/reject/:subId", authMiddleware, superAdminOnly, async (req,
   res.json({ ok: true });
 });
 
-app.get("/api/admin/users", authMiddleware, superAdminOnly, async (_req, res) => {
+app.get("/api/admin/users", authMiddleware, superAdminOnly, async (req, res) => {
+  const { limit = 100, offset = 0 } = req.query;
   const users = await db
     .prepare(
       `SELECT u.id, u.email, u.name, u.role, u.created_at, u.trial_ends_at, u.account_locked,
@@ -3135,9 +3151,10 @@ app.get("/api/admin/users", authMiddleware, superAdminOnly, async (_req, res) =>
        LEFT JOIN subscriptions s ON s.id = (
          SELECT id FROM subscriptions WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1
        )
-       ORDER BY u.created_at DESC`
+       ORDER BY u.created_at DESC
+       LIMIT ? OFFSET ?`
     )
-    .all();
+    .all(Number(limit), Number(offset));
   res.json({ users });
 });
 
@@ -3296,16 +3313,17 @@ app.get("/api/admin/subscription-stats", authMiddleware, superAdminOnly, async (
   });
 });
 
-app.get("/api/admin/support/inbox", authMiddleware, superAdminOnly, async (_req, res) => {
+app.get("/api/admin/support/inbox", authMiddleware, superAdminOnly, async (req, res) => {
+  const { limit = 50, offset = 0 } = req.query;
   const messages = await db
     .prepare(
       `SELECT m.id, m.user_id, m.from_admin, m.body, m.created_at, u.email, u.name AS user_name
        FROM support_messages m
        JOIN users u ON u.id = m.user_id
        ORDER BY m.created_at DESC
-       LIMIT 800`
+       LIMIT ? OFFSET ?`
     )
-    .all();
+    .all(Number(limit), Number(offset));
   res.json({ messages });
 });
 
@@ -3429,12 +3447,13 @@ app.get("/api/internal/attachments/:messageId", authMiddleware, async (req, res)
 });
 
 /** تجميع مبيعات المخزون (pos_invoices) عبر كل المستخدمين — يطابق منطق /dashboard/financial-summary */
-app.get("/api/admin/sales-analytics", authMiddleware, superAdminOnly, async (_req, res) => {
+app.get("/api/admin/sales-analytics", authMiddleware, superAdminOnly, async (req, res) => {
+  const { limit = 100, offset = 0 } = req.query;
   const invoices = await db
     .prepare(
-      "SELECT total, paid, created_at, lines_json FROM pos_invoices ORDER BY created_at DESC LIMIT 8000"
+      "SELECT total, paid, created_at, lines_json FROM pos_invoices ORDER BY created_at DESC LIMIT ? OFFSET ?"
     )
-    .all() as { total: number; paid: number; created_at: string; lines_json: string }[];
+    .all(Number(limit), Number(offset)) as { total: number; paid: number; created_at: string; lines_json: string }[];
 
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -3654,7 +3673,8 @@ app.delete("/api/hr/employees/:id", authMiddleware, async (req, res) => {
 // HR Absence Records endpoints for regular users
 app.get("/api/hr/absence-records", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
-  const rows = await db.prepare("SELECT * FROM hr_absence_records WHERE user_id = ? ORDER BY created_at DESC").all(userId);
+  const { limit = 50, offset = 0 } = req.query;
+  const rows = await db.prepare("SELECT id, user_id, employee_id, from_date, to_date, reason, return_date, created_at FROM hr_absence_records WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
   res.json({ records: rows });
 });
 
@@ -3685,7 +3705,7 @@ app.get("/api/hr/permissions/:employeeId", authMiddleware, async (req, res) => {
   const employeeId = paramString(req.params.employeeId);
   try {
     const permissions = await db.prepare(`
-      SELECT * FROM permissions WHERE employee_id = ?
+      SELECT id, employee_id, can_access_inventory, can_access_pos, can_access_delivery, can_access_reports, can_access_contracts, can_access_gps, can_access_nfc, updated_at FROM permissions WHERE employee_id = ?
     `).get(employeeId);
     res.json({ permissions: permissions || null });
   } catch (error) {
@@ -3843,7 +3863,7 @@ app.patch("/api/hr/metrics/:id", authMiddleware, async (req, res) => {
 app.get("/api/hr/metrics", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
   let rows = await db
-    .prepare("SELECT * FROM production_metrics WHERE user_id = ? ORDER BY week_label")
+    .prepare("SELECT id, user_id, week_label, production, logistics, quality, created_at FROM production_metrics WHERE user_id = ? ORDER BY week_label")
     .all(userId) as Record<string, unknown>[];
   if (rows.length === 0) {
     const weeks = ["أسبوع 1", "أسبوع 2", "أسبوع 3", "أسبوع 4"];
@@ -3861,7 +3881,7 @@ app.get("/api/hr/metrics", authMiddleware, async (req, res) => {
       );
     }
     rows = await db
-      .prepare("SELECT * FROM production_metrics WHERE user_id = ? ORDER BY week_label")
+      .prepare("SELECT id, user_id, week_label, production, logistics, quality, created_at FROM production_metrics WHERE user_id = ? ORDER BY week_label")
       .all(userId) as Record<string, unknown>[];
   }
   res.json({ metrics: rows });
@@ -3959,11 +3979,12 @@ async function aiGenerateAllowed(userId: string, moduleName: string): Promise<bo
 
 app.get("/api/law/cases", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
+  const { limit = 50, offset = 0 } = req.query;
   if (!(await moduleAllowed(userId, "law"))) {
     res.status(403).json({ error: "القسم غير مفعّل" });
     return;
   }
-  const rows = await db.prepare("SELECT * FROM lawyer_cases WHERE user_id = ?").all(userId);
+  const rows = await db.prepare("SELECT id, user_id, title, client_name, deadline, status, created_at FROM lawyer_cases WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
   res.json({ cases: rows });
 });
 
@@ -3983,11 +4004,12 @@ app.post("/api/law/cases", authMiddleware, async (req, res) => {
 
 app.get("/api/acc/reports", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
+  const { limit = 50, offset = 0 } = req.query;
   if (!(await moduleAllowed(userId, "acc"))) {
     res.status(403).json({ error: "القسم غير مفعّل" });
     return;
   }
-  const rows = await db.prepare("SELECT * FROM accountant_reports WHERE user_id = ?").all(userId);
+  const rows = await db.prepare("SELECT id, user_id, title, period, status, created_at FROM accountant_reports WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
   res.json({ reports: rows });
 });
 
@@ -5781,6 +5803,8 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
       cost_price?: number;
       expiry_date?: string | null;
       low_stock_alert?: number;
+      weight_grams?: number;
+      stock_grams?: number;
     };
     if (!b.name?.trim()) {
       res.status(400).json({ error: "اسم المنتج مطلوب" });
@@ -5791,6 +5815,9 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
     const cost = Math.max(0, Number(b.cost_price) || 0);
     const expiry = b.expiry_date?.trim() ? b.expiry_date.trim().slice(0, 10) : null;
     const lowAlert = Math.max(0, Math.floor(Number(b.low_stock_alert) ?? 10) || 10);
+    const weightGrams = Math.max(0, Number(b.weight_grams) || 0);
+    const stockPieces = Math.max(0, Number(b.stock_pieces) || 0);
+    const stockGrams = stockPieces * weightGrams;
     
     // Check if product with same SKU or name already exists (UPSERT logic)
     const existingBySku = b.sku?.trim() 
@@ -5802,18 +5829,20 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
     if (existingId) {
       // Update existing product
       await db.prepare(
-        `UPDATE inventory_products SET name = ?, sku = ?, retail_type = ?, pieces_per_carton = ?, unit_price = ?, stock_pieces = ?, unit_kind = ?, cost_price = ?, expiry_date = ?, low_stock_alert = ?, updated_at = NOW() WHERE id = ? AND user_id = ?`
+        `UPDATE inventory_products SET name = ?, sku = ?, retail_type = ?, pieces_per_carton = ?, unit_price = ?, stock_pieces = ?, stock_grams = ?, unit_kind = ?, cost_price = ?, expiry_date = ?, low_stock_alert = ?, weight_grams = ?, updated_at = NOW() WHERE id = ? AND user_id = ?`
       ).run(
         b.name.trim(),
         b.sku?.trim() ?? "",
         b.retail_type?.trim() || "retail",
         ppc,
         Number(b.unit_price) || 0,
-        Math.max(0, Number(b.stock_pieces) || 0),
+        stockPieces,
+        stockGrams,
         unitKind,
         cost,
         expiry,
         lowAlert,
+        weightGrams,
         existingId,
         userId
       );
@@ -5826,7 +5855,7 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
       // Insert new product
       const id = randomUUID();
       await db.prepare(
-        `INSERT INTO inventory_products (id, user_id, name, sku, retail_type, pieces_per_carton, unit_price, stock_pieces, unit_kind, cost_price, expiry_date, low_stock_alert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO inventory_products (id, user_id, name, sku, retail_type, pieces_per_carton, unit_price, stock_pieces, stock_grams, unit_kind, cost_price, expiry_date, low_stock_alert, weight_grams) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         userId,
@@ -5835,11 +5864,13 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
         b.retail_type?.trim() || "retail",
         ppc,
         Number(b.unit_price) || 0,
-        Math.max(0, Number(b.stock_pieces) || 0),
+        stockPieces,
+        stockGrams,
         unitKind,
         cost,
         expiry,
-        lowAlert
+        lowAlert,
+        weightGrams
       );
       
       // Emit SSE event for realtime sync
@@ -5871,7 +5902,7 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
 
     for (let idx = 0; idx < products.length; idx++) {
       const product = products[idx];
-      const { name, sku, retail_type, pieces_per_carton, unit_price, stock_pieces, unit_kind, cost_price, expiry_date, low_stock_alert } = product;
+      const { name, sku, retail_type, pieces_per_carton, unit_price, stock_pieces, unit_kind, cost_price, expiry_date, low_stock_alert, weight_grams } = product;
       
       if (!name?.trim()) {
         errors.push({ index: idx, error: "اسم المنتج مطلوب" });
@@ -5883,6 +5914,7 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
       const cost = Math.max(0, Number(cost_price) || 0);
       const expiry = expiry_date?.trim() ? expiry_date.trim().slice(0, 10) : null;
       const lowAlert = Math.max(0, Math.floor(Number(low_stock_alert) ?? 10) || 10);
+      const weightGrams = Math.max(0, Number(weight_grams) || 0);
       
       try {
         // Check if product with same SKU or name already exists (UPSERT logic)
@@ -5895,7 +5927,7 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
         if (existingId && typeof existingId === 'string') {
           // Update existing product
           await db.prepare(
-            `UPDATE inventory_products SET name = ?, sku = ?, retail_type = ?, pieces_per_carton = ?, unit_price = ?, stock_pieces = ?, unit_kind = ?, cost_price = ?, expiry_date = ?, low_stock_alert = ?, updated_at = NOW() WHERE id = ? AND user_id = ?`
+            `UPDATE inventory_products SET name = ?, sku = ?, retail_type = ?, pieces_per_carton = ?, unit_price = ?, stock_pieces = ?, unit_kind = ?, cost_price = ?, expiry_date = ?, low_stock_alert = ?, weight_grams = ?, updated_at = NOW() WHERE id = ? AND user_id = ?`
           ).run(
             name.trim(),
             sku?.trim() ?? "",
@@ -5907,6 +5939,7 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
             cost,
             expiry,
             lowAlert,
+            weightGrams,
             existingId,
             userId
           );
@@ -5915,7 +5948,7 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
           // Insert new product
           const id = randomUUID();
           await db.prepare(
-            `INSERT INTO inventory_products (id, user_id, name, sku, retail_type, pieces_per_carton, unit_price, stock_pieces, unit_kind, cost_price, expiry_date, low_stock_alert, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`
+            `INSERT INTO inventory_products (id, user_id, name, sku, retail_type, pieces_per_carton, unit_price, stock_pieces, unit_kind, cost_price, expiry_date, low_stock_alert, weight_grams, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`
           ).run(
             id,
             userId,
@@ -5928,7 +5961,8 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
             unitKind,
             cost,
             expiry,
-            lowAlert
+            lowAlert,
+            weightGrams
           );
           insertedIds.push(id);
         }
@@ -5966,6 +6000,8 @@ app.patch("/api/inventory/products/:id", authMiddleware, async (req, res) => {
     cost_price?: number;
     expiry_date?: string | null;
     low_stock_alert?: number;
+    weight_grams?: number;
+    stock_grams?: number;
   };
   try {
     // Check if product exists first
@@ -5979,8 +6015,9 @@ app.patch("/api/inventory/products/:id", authMiddleware, async (req, res) => {
       .prepare(
         `UPDATE inventory_products SET name = COALESCE(?, name), sku = COALESCE(?, sku), retail_type = COALESCE(?, retail_type),
          pieces_per_carton = COALESCE(?, pieces_per_carton), unit_price = COALESCE(?, unit_price), stock_pieces = COALESCE(?, stock_pieces),
+         stock_grams = COALESCE(?, stock_grams),
          unit_kind = COALESCE(?, unit_kind), cost_price = COALESCE(?, cost_price),
-         expiry_date = COALESCE(?, expiry_date), low_stock_alert = COALESCE(?, low_stock_alert)
+         expiry_date = COALESCE(?, expiry_date), low_stock_alert = COALESCE(?, low_stock_alert), weight_grams = COALESCE(?, weight_grams)
          WHERE id = ? AND user_id = ?`
       )
       .run(
@@ -5990,16 +6027,27 @@ app.patch("/api/inventory/products/:id", authMiddleware, async (req, res) => {
         b.pieces_per_carton ?? null,
         b.unit_price ?? null,
         b.stock_pieces ?? null,
+        b.stock_grams ?? null,
         b.unit_kind ?? null,
         b.cost_price ?? null,
         b.expiry_date ?? null,
         b.low_stock_alert ?? null,
+        b.weight_grams ?? null,
         id,
         userId
       );
     if (r.changes === 0) {
       res.status(404).json({ error: "لم يتم تحديث المنتج" });
       return;
+    }
+    
+    // Recalculate stock_grams if stock_pieces or weight_grams changed
+    if (b.stock_pieces !== undefined || b.weight_grams !== undefined) {
+      await db.prepare(
+        `UPDATE inventory_products 
+         SET stock_grams = stock_pieces * COALESCE(weight_grams, 0)
+         WHERE id = ? AND user_id = ?`
+      ).run(id, userId);
     }
     
     // Emit SSE event for realtime sync
@@ -6015,18 +6063,38 @@ app.patch("/api/inventory/products/:id", authMiddleware, async (req, res) => {
 app.patch("/api/inventory/products/:id/stock", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
   const id = paramString(req.params.id);
-  const b = req.body as { stock_change?: number };
-  if (!Number.isFinite(b.stock_change)) {
+  const b = req.body as { stock_change?: number; stock_grams_change?: number };
+  if (!Number.isFinite(b.stock_change) && !Number.isFinite(b.stock_grams_change)) {
     res.status(400).json({ error: "قيمة غير صالحة" });
     return;
   }
   try {
-    const r = await db.prepare(
-      "UPDATE inventory_products SET stock_pieces = stock_pieces + ?, updated_at = NOW() WHERE id = ? AND user_id = ?"
-    ).run(b.stock_change, id, userId);
-    if (r.changes === 0) {
-      res.status(404).json({ error: "المنتج غير موجود" });
-      return;
+    if (b.stock_change !== undefined) {
+      const r = await db.prepare(
+        "UPDATE inventory_products SET stock_pieces = stock_pieces + ?, updated_at = NOW() WHERE id = ? AND user_id = ?"
+      ).run(b.stock_change, id, userId);
+      if (r.changes === 0) {
+        res.status(404).json({ error: "المنتج غير موجود" });
+        return;
+      }
+      // Recalculate stock_grams
+      await db.prepare(
+        "UPDATE inventory_products SET stock_grams = stock_pieces * COALESCE(weight_grams, 0) WHERE id = ? AND user_id = ?"
+      ).run(id, userId);
+    }
+    
+    if (b.stock_grams_change !== undefined) {
+      const r = await db.prepare(
+        "UPDATE inventory_products SET stock_grams = stock_grams + ?, updated_at = NOW() WHERE id = ? AND user_id = ?"
+      ).run(b.stock_grams_change, id, userId);
+      if (r.changes === 0) {
+        res.status(404).json({ error: "المنتج غير موجود" });
+        return;
+      }
+      // Recalculate stock_pieces based on weight_grams
+      await db.prepare(
+        "UPDATE inventory_products SET stock_pieces = FLOOR(stock_grams / COALESCE(weight_grams, 1)) WHERE id = ? AND user_id = ?"
+      ).run(id, userId);
     }
     
     // Emit SSE event for realtime sync
@@ -6043,7 +6111,31 @@ app.delete("/api/inventory/products/:id", authMiddleware, async (req, res) => {
   try {
     const userId = (req as express.Request & { userId: string }).userId;
     const { id } = req.params;
-    await db.prepare(`DELETE FROM inventory_products WHERE id = ? AND user_id = ?`).run(id, userId);
+    
+    console.log("[DELETE] Attempting to delete product:", { id, userId });
+    
+    // Check if product exists before deletion
+    const existing = await db.prepare(`SELECT id, name FROM inventory_products WHERE id = ? AND user_id = ?`).get(id, userId);
+    if (!existing) {
+      console.log("[DELETE] Product not found:", { id, userId });
+      res.status(404).json({ error: "المنتج غير موجود" });
+      return;
+    }
+    
+    console.log("[DELETE] Found product to delete:", existing);
+    
+    const result = await db.prepare(`DELETE FROM inventory_products WHERE id = ? AND user_id = ?`).run(id, userId);
+    console.log("[DELETE] Delete result:", { changes: result.changes });
+    
+    if (result.changes === 0) {
+      console.log("[DELETE] No rows deleted");
+      res.status(404).json({ error: "فشل حذف المنتج" });
+      return;
+    }
+    
+    // Verify deletion
+    const afterDelete = await db.prepare(`SELECT id FROM inventory_products WHERE id = ?`).get(id);
+    console.log("[DELETE] Verification after delete:", afterDelete);
     
     // Emit SSE event for realtime sync
     emitDatabaseChange("DELETE", "inventory_products", { userId, id });
@@ -6290,7 +6382,7 @@ app.post("/api/inventory/sale", authMiddleware, async (req, res) => {
 app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
   const b = req.body as {
-    lines?: { product_id?: string; qty_pieces?: number; line_total?: number }[];
+    lines?: { product_id?: string; qty_pieces?: number; qty_grams?: number; line_total?: number }[];
     customer_name?: string;
     paid?: number;
     due_at?: string | null;
@@ -6316,6 +6408,7 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
     product_id: string;
     name: string;
     qty_pieces: number;
+    qty_grams?: number;
     unit_price: number;
     cost_price: number;
     line_total: number;
@@ -6328,10 +6421,10 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
       const linesOut: LineOut[] = [];
       let grandTotal = 0;
       for (const row of b.lines!) {
-        if (!row.product_id || !Number.isFinite(Number(row.qty_pieces))) {
+        if (!row.product_id) {
           throw new Error("بيانات ناقصة");
         }
-        const qty = Math.max(1, Math.floor(Number(row.qty_pieces)));
+        
         const product = (await pq(
           "SELECT * FROM inventory_products WHERE id = ? AND user_id = ?"
         ).get(row.product_id, userId)) as
@@ -6340,30 +6433,110 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
               name: string;
               unit_price: number;
               stock_pieces: number;
+              stock_grams?: number;
+              weight_grams?: number;
               cost_price?: number;
             }
           | undefined;
         if (!product) {
           throw new Error("المنتج غير موجود");
         }
-        if (product.stock_pieces < qty) {
-          throw new Error("الكمية غير متوفرة في المخزون");
-        }
+        
         const costUnit = Math.max(0, Number(product.cost_price) || 0);
-        const defaultLine = qty * product.unit_price;
-        let lineTotal = defaultLine;
-        if (row.line_total != null && Number.isFinite(Number(row.line_total)) && Number(row.line_total) >= 0) {
-          lineTotal = Math.round(Number(row.line_total) * 100) / 100;
+        const weightPerUnit = Math.max(0, Number(product.weight_grams) || 0);
+        
+        // Determine if selling by grams or pieces
+        const qtyGrams = Number(row.qty_grams) || 0;
+        const qtyPieces = Math.max(1, Math.floor(Number(row.qty_pieces) || 0));
+        
+        let lineTotal: number;
+        let lineProfit: number;
+        let qtyToDeductPieces: number;
+        let qtyToDeductGrams: number;
+        
+        if (qtyGrams > 0 && weightPerUnit > 0) {
+          // Selling by grams
+          if ((product.stock_grams || 0) < qtyGrams) {
+            throw new Error(`الكمية بالجرام غير متوفرة في المخزون (${product.stock_grams || 0}g متوفر، ${qtyGrams}g مطلوب)`);
+          }
+          
+          // Calculate price based on weight proportion
+          const pricePerGram = product.unit_price / weightPerUnit;
+          lineTotal = qtyGrams * pricePerGram;
+          
+          // Use provided line_total if available
+          if (row.line_total != null && Number.isFinite(Number(row.line_total)) && Number(row.line_total) >= 0) {
+            lineTotal = Math.round(Number(row.line_total) * 100) / 100;
+          }
+          
+          // Calculate profit based on weight
+          const costPerGram = costUnit / weightPerUnit;
+          lineProfit = lineTotal - (qtyGrams * costPerGram);
+          
+          qtyToDeductPieces = 0;
+          qtyToDeductGrams = qtyGrams;
+          
+          console.log("[sale-batch] Selling by grams:", { 
+            productId: product.id, 
+            productName: product.name, 
+            qtyGrams, 
+            currentStockGrams: product.stock_grams,
+            pricePerGram,
+            lineTotal 
+          });
+        } else {
+          // Selling by pieces
+          if (product.stock_pieces < qtyPieces) {
+            throw new Error("الكمية غير متوفرة في المخزون");
+          }
+          
+          const defaultLine = qtyPieces * product.unit_price;
+          lineTotal = defaultLine;
+          if (row.line_total != null && Number.isFinite(Number(row.line_total)) && Number(row.line_total) >= 0) {
+            lineTotal = Math.round(Number(row.line_total) * 100) / 100;
+          }
+          lineProfit = lineTotal - qtyPieces * costUnit;
+          
+          qtyToDeductPieces = qtyPieces;
+          qtyToDeductGrams = 0;
+          
+          console.log("[sale-batch] Selling by pieces:", { 
+            productId: product.id, 
+            productName: product.name, 
+            qtyPieces, 
+            currentStockPieces: product.stock_pieces,
+            lineTotal 
+          });
         }
-        const lineProfit = lineTotal - qty * costUnit;
-        console.log("[sale-batch] Before stock update:", { productId: product.id, productName: product.name, currentStock: product.stock_pieces, qtyToDeduct: qty });
-        await pq(`UPDATE inventory_products SET stock_pieces = stock_pieces - ?, updated_at = NOW() WHERE id = ?`).run(qty, product.id);
-        const updatedProduct = await pq("SELECT stock_pieces, updated_at FROM inventory_products WHERE id = ?").get(product.id);
-        console.log("[sale-batch] After stock update:", { productId: product.id, newStock: updatedProduct?.stock_pieces, updatedAt: updatedProduct?.updated_at });
+        
+        // Deduct from stock
+        if (qtyToDeductPieces > 0) {
+          await pq(`UPDATE inventory_products SET stock_pieces = stock_pieces - ?, updated_at = NOW() WHERE id = ?`).run(qtyToDeductPieces, product.id);
+          // Recalculate stock_grams after deducting pieces
+          await pq(`UPDATE inventory_products SET stock_grams = stock_pieces * COALESCE(weight_grams, 0) WHERE id = ?`).run(product.id);
+        }
+        
+        if (qtyToDeductGrams > 0) {
+          await pq(`UPDATE inventory_products SET stock_grams = stock_grams - ?, updated_at = NOW() WHERE id = ?`).run(qtyToDeductGrams, product.id);
+          // Recalculate stock_pieces after deducting grams
+          if (weightPerUnit > 0) {
+            await pq(`UPDATE inventory_products SET stock_pieces = FLOOR(stock_grams / COALESCE(weight_grams, 0)) WHERE id = ?`).run(product.id);
+          }
+        }
+        
+        const updatedProduct = await pq("SELECT stock_pieces, stock_grams, updated_at FROM inventory_products WHERE id = ?").get(product.id);
+        console.log("[sale-batch] After stock update:", { 
+          productId: product.id, 
+          newStockPieces: updatedProduct?.stock_pieces, 
+          newStockGrams: updatedProduct?.stock_grams,
+          updatedAt: updatedProduct?.updated_at 
+        });
+        
         linesOut.push({
           product_id: product.id,
           name: product.name,
-          qty_pieces: qty,
+          qty_pieces: qtyToDeductPieces || 0,
+          qty_grams: qtyToDeductGrams || 0,
           unit_price: product.unit_price,
           cost_price: costUnit,
           line_total: lineTotal,
@@ -7002,6 +7175,48 @@ async function migrateAdvancedInventory() {
       console.log("[Migration] Advanced Inventory tables already exist");
     } else {
       console.error("[Migration] Error creating Advanced Inventory tables:", error);
+    }
+  }
+}
+
+async function migrateWeightGrams() {
+  try {
+    console.log("[Migration] Adding weight_grams column to inventory_products...");
+    const pool = getPool();
+    await pool.query(`
+      ALTER TABLE inventory_products ADD COLUMN IF NOT EXISTS weight_grams DOUBLE PRECISION NOT NULL DEFAULT 0
+    `);
+    console.log("[Migration] weight_grams column added successfully");
+  } catch (error: any) {
+    if (error.message.includes('already exists') || error.message.includes('duplicate column')) {
+      console.log("[Migration] weight_grams column already exists");
+    } else {
+      console.error("[Migration] Error adding weight_grams column:", error);
+    }
+  }
+}
+
+async function migrateStockGrams() {
+  try {
+    console.log("[Migration] Adding stock_grams column to inventory_products...");
+    const pool = getPool();
+    await pool.query(`
+      ALTER TABLE inventory_products ADD COLUMN IF NOT EXISTS stock_grams DOUBLE PRECISION NOT NULL DEFAULT 0
+    `);
+    console.log("[Migration] stock_grams column added successfully");
+    
+    // Initialize stock_grams based on existing stock_pieces and weight_grams
+    await pool.query(`
+      UPDATE inventory_products 
+      SET stock_grams = stock_pieces * COALESCE(weight_grams, 0)
+      WHERE stock_grams = 0 AND stock_pieces > 0 AND weight_grams > 0
+    `);
+    console.log("[Migration] stock_grams initialized successfully");
+  } catch (error: any) {
+    if (error.message.includes('already exists') || error.message.includes('duplicate column')) {
+      console.log("[Migration] stock_grams column already exists");
+    } else {
+      console.error("[Migration] Error adding stock_grams column:", error);
     }
   }
 }
@@ -7805,6 +8020,8 @@ app.get("/health", (_req, res) => {
     await initializeLoyaltyPoints();
     // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
     await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
+    await migrateWeightGrams(); // Add weight_grams column
+    await migrateStockGrams(); // Add stock_grams column for gram-based inventory
 
     // Listen on PORT with 0.0.0.0 for Render
     app.listen(PORT, '0.0.0.0', () => {

@@ -1272,7 +1272,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       console.log("[delivery-hub/stores/public] Fetching store with slug:", slug);
       
       const store = await db.prepare(`
-        SELECT * FROM public.delivery_hub_stores WHERE slug = ? AND is_active = true
+        SELECT id, name, slug, description, logo_url, banner_url, is_active, address, city, phone, whatsapp, delivery_fee, min_order_amount, created_at
+        FROM public.delivery_hub_stores
+        WHERE slug = ? AND is_active = true
+        LIMIT 1
       `).get(slug);
       
       if (!store) {
@@ -1307,11 +1310,14 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       }
       
       // Fetch products for this store
+      const { limit = 100, offset = 0 } = req.query;
       const products = await db.prepare(`
-        SELECT * FROM public.delivery_hub_products 
+        SELECT id, store_id, name, description, price, image_url, category, unit, in_stock, sort_order, created_at
+        FROM public.delivery_hub_products
         WHERE store_id = ? AND in_stock = true
         ORDER BY sort_order ASC
-      `).all((store as { id: string }).id);
+        LIMIT ? OFFSET ?
+      `).all((store as { id: string }).id, Number(limit), Number(offset));
       
       console.log("[delivery-hub/products/public] Found products:", products?.length || 0);
       res.json({ products: products || [] });
@@ -1332,12 +1338,18 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       console.log("[delivery-hub/products/public] Fetching products for store_id:", storeId);
 
+      // Pagination parameters
+      const limit = Math.min(Number(req.query.limit) || 100, 500);
+      const offset = Math.max(Number(req.query.offset) || 0, 0);
+
       // Fetch products for this store (including out-of-stock for alerts)
       const products = await db.prepare(`
-        SELECT * FROM public.delivery_hub_products
+        SELECT id, store_id, name, description, price, image_url, category, unit, in_stock, sort_order, created_at
+        FROM public.delivery_hub_products
         WHERE store_id = ?
         ORDER BY sort_order ASC
-      `).all(storeId);
+        LIMIT ? OFFSET ?
+      `).all(storeId, limit, offset);
 
       console.log("[delivery-hub/products/public] Found products:", products?.length || 0);
       res.json({ products: products || [] });

@@ -200,9 +200,12 @@ router.get("/api/contracts", authMiddleware, async (req, res) => {
   try {
     const userId = (req as Req).userId;
     const contracts = await db.prepare(`
-      SELECT * FROM public.contracts 
+      SELECT id, user_id, title, description, contract_type, status, template_id,
+             pdf_url, parties, start_date, end_date, created_at, updated_at, expires_at, logo_url
+      FROM public.contracts 
       WHERE user_id = ? 
       ORDER BY created_at DESC
+      LIMIT 50
     `).all(userId);
     
     res.json({ contracts: contracts || [] });
@@ -243,9 +246,6 @@ router.get("/api/contracts/:id", authMiddleware, async (req, res) => {
     `).all(contractId) as any[];
 
     console.log("[Contracts] Contract fetched successfully, signatures count:", signatures?.length);
-    if (signatures && Array.isArray(signatures) && signatures.length > 0) {
-      console.log("[Contracts] First signature data length:", signatures[0].signature_data?.length);
-    }
 
     res.json({ contract, signatures: signatures || [] });
   } catch (error) {

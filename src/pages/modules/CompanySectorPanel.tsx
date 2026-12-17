@@ -42,29 +42,7 @@ export default function CompanySectorPanel() {
 
     refresh();
 
-    // Polling for data updates
-    const interval = setInterval(async () => {
-      try {
-        const invRes = await api.get("/inventory");
-        setInventory(invRes.data || []);
-      } catch {}
-      try {
-        const prodRes = await api.get("/inventory/products-awaiting-qa");
-        setProducts(prodRes.data || []);
-      } catch {}
-      try {
-        const reqRes = await api.get("/production-requests");
-        setProductionRequests(reqRes.data || []);
-      } catch {}
-      try {
-        const logRes = await api.get("/logistics-queue");
-        setLogisticsQueue(logRes.data || []);
-      } catch {}
-    }, 30000);
-
-    return () => {
-      clearInterval(interval);
-    };
+    // Polling removed to reduce Supabase egress. Users can manually refresh with a button.
   }, []);
 
   const filtered = useMemo(() => {
