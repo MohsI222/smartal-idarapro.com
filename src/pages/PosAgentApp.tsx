@@ -1536,6 +1536,7 @@ export function PosAgentApp() {
             product_id: line.product_id,
             product_name: line.product_name,
             quantity: line.quantity,
+            quantity_grams: line.quantity_grams,
             unit_price: line.unit_price,
             line_total: line.line_total
           }))
