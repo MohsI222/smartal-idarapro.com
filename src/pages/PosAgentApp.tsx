@@ -1239,9 +1239,10 @@ export function PosAgentApp() {
 
         const actualGrams = saleUnit === "kilogram" ? gramValue * 1000 : gramValue;
         
-        // Check stock in grams
+        // Calculate available grams from stock_pieces and weight_grams
+        const totalStockGrams = (product.stock_pieces || 0) * weightPerUnit;
         const currentQuantityInCart = prevCart.find(line => line.product_id === product.id)?.quantity_grams || 0;
-        const availableGrams = (product.stock_grams || 0) - currentQuantityInCart;
+        const availableGrams = totalStockGrams - currentQuantityInCart;
         
         if (availableGrams < actualGrams) {
           toast.error(`${getText("insufficientStock")}: ${product.name} (${availableGrams}g متوفر، ${actualGrams}g مطلوب)`);
@@ -1645,14 +1646,19 @@ export function PosAgentApp() {
     const linesToPrint = sale.lines || cart;
     console.log('Lines to print:', linesToPrint);
     
-    const itemsHtml = linesToPrint.map(line => `
+    const itemsHtml = linesToPrint.map(line => {
+      const unitLabel = line.quantity_grams 
+        ? `${line.quantity_grams}g` 
+        : `${line.quantity} pcs`;
+      return `
       <tr>
         <td style="padding: 4px 8px; font-size: 12px;">${line.product_name}</td>
-        <td style="padding: 4px 8px; font-size: 12px; text-align: center;">${line.quantity}</td>
+        <td style="padding: 4px 8px; font-size: 12px; text-align: center;">${unitLabel}</td>
         <td style="padding: 4px 8px; font-size: 12px; text-align: right;">${line.unit_price.toFixed(2)}</td>
         <td style="padding: 4px 8px; font-size: 12px; text-align: right; font-weight: bold;">${line.line_total.toFixed(2)}</td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
     const htmlContent = `
       <!DOCTYPE html>
