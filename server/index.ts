@@ -6176,7 +6176,7 @@ app.get("/api/inventory/standalone-products", async (req, res) => {
     }
 
     const rows = await db.prepare(
-      `SELECT id, name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url
+      `SELECT id, name, sku, unit_price, stock_pieces, stock_grams, unit_kind, pieces_per_carton, weight_grams, image_url
        FROM inventory_products
        WHERE user_id = ?
        ORDER BY name ASC`

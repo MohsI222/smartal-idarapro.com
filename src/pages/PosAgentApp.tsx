@@ -390,29 +390,23 @@ export function PosAgentApp() {
   }, [currentView]);
 
   // SSE for realtime inventory sync from Inventory Dashboard
-  // Note: useServerEvents uses AuthContext token, not sessionToken
-  // This may not work in POS Agent since it uses sessionToken
-  // Keeping polling as fallback
-  // useServerEvents({
-  //   table: 'inventory_products',
-  //   enabled: !!sessionToken,
-  //   onUpdate: () => {
-  //     console.log('[PosAgentApp] SSE: Inventory updated, reloading products...');
-  //     void loadProducts();
-  //   },
-  //   onInsert: () => {
-  //     console.log('[PosAgentApp] SSE: Product inserted, reloading products...');
-  //     void loadProducts();
-  //   },
-  //   onDelete: () => {
-  //     console.log('[PosAgentApp] SSE: Product deleted, reloading products...');
-  //     void loadProducts();
-  //   }
-  // });
-
-  // Use SSE for inventory sync instead of polling to reduce egress
-  // Comment: Polling removed to reduce Supabase egress. SSE will handle real-time updates.
-  // If SSE is not available, user can manually refresh with a button.
+  // Use SSE to sync inventory changes instead of polling
+  useServerEvents({
+    table: 'inventory_products',
+    enabled: !!sessionToken,
+    onUpdate: () => {
+      console.log('[PosAgentApp] SSE: Inventory updated, reloading products...');
+      void loadProducts();
+    },
+    onInsert: () => {
+      console.log('[PosAgentApp] SSE: Product inserted, reloading products...');
+      void loadProducts();
+    },
+    onDelete: () => {
+      console.log('[PosAgentApp] SSE: Product deleted, reloading products...');
+      void loadProducts();
+    }
+  });
 
   const loadEmployees = async () => {
     try {
