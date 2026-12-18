@@ -532,15 +532,33 @@ export function OrdersTab({
               <div className="flex items-center gap-2">
                 <Badge variant="outline">{columns[status].length}</Badge>
                 {(status === "completed" || status === "cancelled") && (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    className="h-6 px-2 text-xs"
-                    disabled={bulkDeleting || selectedOrderIds.size === 0}
-                    onClick={() => handleBulkDelete(status)}
-                  >
-                    {bulkDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      className="h-6 px-2 text-xs"
+                      disabled={bulkDeleting || selectedOrderIds.size === 0}
+                      onClick={() => handleBulkDelete(status)}
+                    >
+                      {bulkDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                    </Button>
+                    {columns[status].length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        className="h-6 px-2 text-xs"
+                        disabled={bulkDeleting}
+                        onClick={() => {
+                          if (window.confirm(`هل أنت متأكد من حذف جميع الطلبات ${getStatusLabel(status)}؟`)) {
+                            toggleSelectAll(status);
+                            handleBulkDelete(status);
+                          }
+                        }}
+                      >
+                        حذف الكل
+                      </Button>
+                    )}
+                  </>
                 )}
               </div>
             </CardTitle>

@@ -2156,6 +2156,10 @@ export function PosAgentApp() {
       return;
     }
 
+    if (!window.confirm(`هل أنت متأكد من حذف ${selectedSales.size} عملية بيع؟`)) {
+      return;
+    }
+
     try {
       const response = await api<{ success: boolean; message: string }>("/pos-agent/standalone-sales/bulk-delete", {
         method: "DELETE",
@@ -2169,7 +2173,9 @@ export function PosAgentApp() {
       if (response.success) {
         setSales(prev => prev.filter(s => !selectedSales.has(s.id)));
         setSelectedSales(new Set());
-        toast.success(getText("deleteSelectedSuccess"));
+        toast.success(`تم حذف ${selectedSales.size} عملية بيع`);
+      } else {
+        toast.error(response.message || "فشل حذف العمليات المحددة");
       }
     } catch (error) {
       console.error("[PosAgentApp] Error bulk deleting sales:", error);
@@ -3992,6 +3998,22 @@ export function PosAgentApp() {
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
                         {getText("deleteSelected")} ({selectedSales.size})
+                      </Button>
+                    )}
+                    {sales && sales.length > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (window.confirm("هل أنت متأكد من حذف جميع المبيعات؟")) {
+                            setSelectedSales(new Set(sales.map(s => s.id)));
+                            deleteSelectedSales();
+                          }
+                        }}
+                        className="bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        حذف الكل
                       </Button>
                     )}
                     <Button

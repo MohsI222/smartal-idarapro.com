@@ -832,6 +832,14 @@ CREATE TABLE IF NOT EXISTS delivery_hub_stores (
   tagline TEXT,
   theme TEXT NOT NULL DEFAULT 'default',
   banner_url TEXT,
+  logo_url TEXT,
+  phone TEXT,
+  whatsapp TEXT,
+  address TEXT,
+  city TEXT,
+  country TEXT,
+  delivery_fee DOUBLE PRECISION DEFAULT 0,
+  min_order_amount DOUBLE PRECISION DEFAULT 0,
   facebook_url TEXT,
   instagram_url TEXT,
   tiktok_url TEXT,
@@ -848,6 +856,14 @@ CREATE INDEX IF NOT EXISTS idx_delivery_hub_stores_slug ON delivery_hub_stores(s
 CREATE INDEX IF NOT EXISTS idx_delivery_hub_stores_custom_domain ON delivery_hub_stores(custom_domain);
 
 ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS twitter_url TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS whatsapp TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS city TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS country TEXT;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS delivery_fee DOUBLE PRECISION DEFAULT 0;
+ALTER TABLE delivery_hub_stores ADD COLUMN IF NOT EXISTS min_order_amount DOUBLE PRECISION DEFAULT 0;
 
 -- Delivery Hub Products Table
 CREATE TABLE IF NOT EXISTS delivery_hub_products (
