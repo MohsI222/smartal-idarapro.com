@@ -43,7 +43,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/i18n/I18nProvider";
-import { GpsDashboard } from "@/components/GpsDashboard";
+// import { GpsDashboard } from "@/components/GpsDashboard"; // DISABLED
 import type { SectionId } from "@/constants/sections";
 
 const SECTION_ICONS: Record<string, LucideIcon> = {
@@ -992,11 +992,9 @@ export function SuperAdminDashboard() {
                 </DialogTitle>
               </DialogHeader>
               {selectedUserForGps && (
-                <GpsDashboard
-                  publicLinkId={selectedUserForGps.id}
-                  context="pos-agent"
-                  token={token}
-                />
+                <div className="bg-slate-800/50 rounded-lg p-4 text-center text-slate-400">
+                  GPS Tracking Disabled - Feature removed to reduce database egress
+                </div>
               )}
             </DialogContent>
           </Dialog>

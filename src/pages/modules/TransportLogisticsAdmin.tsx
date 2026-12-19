@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useServerEvents } from "@/hooks/useServerEvents";
-import { GpsDashboard } from "@/components/GpsDashboard";
+// import { GpsDashboard } from "@/components/GpsDashboard"; // DISABLED
 import {
   TL_DEPT_SLUGS,
   tlCreateWorker,
@@ -760,11 +760,9 @@ export function TransportLogisticsAdmin() {
             </DialogTitle>
           </DialogHeader>
           {selectedWorkerForGps && (
-            <GpsDashboard
-              workerId={selectedWorkerForGps.id}
-              context="magic-link-tl"
-              token={token}
-            />
+            <div className="bg-slate-800/50 rounded-lg p-4 text-center text-slate-400">
+              GPS Tracking Disabled - Feature removed to reduce database egress
+            </div>
           )}
         </DialogContent>
       </Dialog>

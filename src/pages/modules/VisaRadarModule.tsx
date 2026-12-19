@@ -371,7 +371,7 @@ export function VisaRadarModule() {
     if (!autoWatch || !token || !visaUnlocked) return;
     const id = window.setInterval(() => {
       void loadStatus({ compareForAlerts: true });
-    }, 5000);
+    }, 60000); // Increased from 5s to 60s to reduce egress
     return () => window.clearInterval(id);
   }, [autoWatch, loadStatus, token, visaUnlocked]);
 
@@ -607,7 +607,7 @@ export function VisaRadarModule() {
       if (radarStatus?.isRunning) {
         void loadRadarStatus();
       }
-    }, 2000);
+    }, 60000); // Increased from 2s to 60s to reduce egress
     return () => clearInterval(interval);
   }, [loadRadarStatus, loadRadarCenters, radarStatus?.isRunning]);
 

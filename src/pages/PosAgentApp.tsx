@@ -14,7 +14,6 @@ import { BarcodeScannerHub } from "@/components/BarcodeScannerHub";
 import { useBarcodeScanner } from "@/lib/useBarcodeScanner";
 import { compressImageUnder100KB } from "@/lib/imageUtils";
 import { uploadToCloudinary } from "@/lib/cloudinaryClient";
-import { useBackgroundGps } from "@/hooks/useBackgroundGps";
 import { useServerEvents } from "@/hooks/useServerEvents";
 import * as XLSX from 'xlsx';
 
@@ -44,6 +43,7 @@ type SaleLine = {
   product_name: string;
   quantity: number;
   quantity_grams?: number;
+  sale_unit?: "piece" | "gram" | "kilogram";
   unit_price: number;
   line_total: number;
 };
@@ -143,8 +143,6 @@ export function PosAgentApp() {
   const [detectingRfid, setDetectingRfid] = useState(false);
   const [rfidConnected, setRfidConnected] = useState(false);
   const [rfidPort, setRfidPort] = useState<any>(null);
-  const [gpsLocation, setGpsLocation] = useState<{ latitude: number; longitude: number; accuracy: number; address?: string } | null>(null);
-  const [gpsEnabled, setGpsEnabled] = useState(false);
   const [loyaltyPoints, setLoyaltyPoints] = useState<number>(0);
   const [customerPhone, setCustomerPhone] = useState("");
   const [showLoyaltyDialog, setShowLoyaltyDialog] = useState(false);
@@ -257,19 +255,6 @@ export function PosAgentApp() {
         }
       }
     }
-  });
-
-  // Background GPS tracking for POS agent (silent, continuous)
-  useBackgroundGps({
-    enabled: !!sessionToken && currentView === "pos" && gpsEnabled, // Only track when logged in, in POS view, and GPS enabled
-    interval: 60000, // Update every 60 seconds (reduced from 30s to reduce overhead)
-    enableHighAccuracy: false, // Use lower accuracy for faster response
-    context: 'pos-agent',
-    magicToken: sessionToken, // Use POS session token for tracking
-    employeeId: currentEmployee?.employee_id, // Track by employee_id for TL compatibility
-    onPosition: (pos) => {
-      console.log("[PosAgentApp] GPS tracked:", pos);
-    },
   });
 
   // Keyboard shortcuts
@@ -715,7 +700,8 @@ export function PosAgentApp() {
     }
   };
 
-  // GPS Location Tracking
+  // GPS Location Tracking - DISABLED to reduce Shared Pooler egress
+  /*
   const getCurrentLocation = (): Promise<GeolocationPosition> => {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -741,10 +727,8 @@ export function PosAgentApp() {
     });
   };
 
-  // Reverse Geocoding - Convert coordinates to address
   const reverseGeocode = async (latitude: number, longitude: number): Promise<string> => {
     try {
-      // Using OpenStreetMap Nominatim API (free, no API key required)
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=${agentLocale}`
       );
@@ -772,13 +756,11 @@ export function PosAgentApp() {
       const position = await getCurrentLocation();
       const { latitude, longitude, accuracy } = position.coords;
       
-      // Get address from coordinates
       const address = await reverseGeocode(latitude, longitude);
       
       setGpsLocation({ latitude, longitude, accuracy: accuracy || 0, address });
       setGpsEnabled(true);
       
-      // Also send to GPS tracking endpoint using sessionToken as query param
       if (currentEmployee?.employee_id && sessionToken) {
         await fetch(`/api/gps/track?token=${sessionToken}`, {
           method: 'POST',
@@ -812,7 +794,6 @@ export function PosAgentApp() {
       const position = await getCurrentLocation();
       const { latitude, longitude, accuracy } = position.coords;
 
-      // Get address from coordinates
       const address = await reverseGeocode(latitude, longitude);
 
       setGpsLocation({ latitude, longitude, accuracy: accuracy || 0, address });
@@ -833,7 +814,6 @@ export function PosAgentApp() {
         console.log("[PosAgentApp] GPS location logged successfully");
       }
     } catch (error) {
-      // Only log errors if they're not timeout errors
       if (error instanceof Error && !error.message.includes('timeout') && !error.message.includes('مهلة')) {
         console.error("[PosAgentApp] Error logging GPS location:", error.message);
       }
@@ -868,7 +848,6 @@ export function PosAgentApp() {
         return response.is_verified;
       }
     } catch (error) {
-      // Only log errors if they're not timeout errors
       if (error instanceof Error && !error.message.includes('timeout') && !error.message.includes('مهلة')) {
         console.error("[PosAgentApp] Error verifying visit:", error.message);
       }
@@ -877,17 +856,16 @@ export function PosAgentApp() {
     return false;
   };
 
-  // Auto-log location on checkout
   const handleCheckoutWithGps = async () => {
     await logGpsLocation('sale');
     
-    // Add loyalty points if customer phone provided
     if (customerPhone.trim()) {
       await addLoyaltyPoints();
     }
     
     await handleCheckout();
   };
+  */
 
   // Loyalty Points Functions
   const checkLoyaltyPoints = async (phone: string) => {
@@ -1257,6 +1235,7 @@ export function PosAgentApp() {
                   ...line, 
                   quantity: piecesEquivalent,
                   quantity_grams: (line.quantity_grams || 0) + actualGrams,
+                  sale_unit: saleUnit,
                   line_total: line.line_total + lineTotal 
                 }
               : line
@@ -1267,6 +1246,7 @@ export function PosAgentApp() {
             product_name: product.name,
             quantity: piecesEquivalent,
             quantity_grams: actualGrams,
+            sale_unit: saleUnit,
             unit_price: product.unit_price,
             line_total: lineTotal
           }];
@@ -1284,7 +1264,7 @@ export function PosAgentApp() {
         if (existingLine) {
           return prevCart.map(line =>
             line.product_id === product.id
-              ? { ...line, quantity: line.quantity + 1, line_total: (line.quantity + 1) * line.unit_price }
+              ? { ...line, quantity: line.quantity + 1, sale_unit: 'piece', line_total: (line.quantity + 1) * line.unit_price }
               : line
           );
         } else {
@@ -1292,6 +1272,7 @@ export function PosAgentApp() {
             product_id: product.id,
             product_name: product.name,
             quantity: 1,
+            sale_unit: 'piece',
             unit_price: product.unit_price,
             line_total: product.unit_price
           }];
@@ -1381,7 +1362,7 @@ export function PosAgentApp() {
     }
     setCart(cart.map(line =>
       line.product_id === productId
-        ? { ...line, quantity, line_total: quantity * line.unit_price }
+        ? { ...line, quantity, line_total: quantity * line.unit_price, sale_unit: line.sale_unit || 'piece' }
         : line
     ));
   };
@@ -1531,6 +1512,7 @@ export function PosAgentApp() {
             product_name: line.product_name,
             quantity: line.quantity,
             quantity_grams: line.quantity_grams,
+            sale_unit: line.sale_unit || 'piece',
             unit_price: line.unit_price,
             line_total: line.line_total
           }))
@@ -1642,9 +1624,14 @@ export function PosAgentApp() {
     console.log('Lines to print:', linesToPrint);
     
     const itemsHtml = linesToPrint.map(line => {
-      const unitLabel = line.quantity_grams 
-        ? `${line.quantity_grams}g` 
-        : `${line.quantity} pcs`;
+      let unitLabel = '';
+      if (line.sale_unit === 'gram') {
+        unitLabel = `${line.quantity_grams}g`;
+      } else if (line.sale_unit === 'kilogram') {
+        unitLabel = `${(line.quantity_grams || 0) / 1000}kg`;
+      } else {
+        unitLabel = `${line.quantity} pcs`;
+      }
       return `
       <tr>
         <td style="padding: 4px 8px; font-size: 12px;">${line.product_name}</td>
@@ -3153,18 +3140,6 @@ export function PosAgentApp() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={updateGpsLocation}
-              className={`text-white ${gpsEnabled ? "bg-green-500/20 border-green-500" : ""}`}
-              title="GPS Location"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
               onClick={() => setShowLoyaltyDialog(true)}
               className="text-white"
               title="Customer Loyalty"
@@ -3261,21 +3236,6 @@ export function PosAgentApp() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  {gpsLocation && (
-                    <div className="mb-4 bg-green-500/10 border border-green-500/30 rounded-lg p-3">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                          <span className="text-white text-sm font-medium">
-                            {gpsLocation.address || `${gpsLocation.latitude.toFixed(6)}, ${gpsLocation.longitude.toFixed(6)}`}
-                          </span>
-                        </div>
-                        <span className="text-white/70 text-xs">
-                          ±{gpsLocation.accuracy.toFixed(0)}m
-                        </span>
-                      </div>
-                    </div>
-                  )}
                   {rfidMode && (
                     <div className="mb-4 bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
                       <div className="flex items-center justify-between mb-3">
@@ -3565,8 +3525,9 @@ export function PosAgentApp() {
                             <div className="flex-1 min-w-0">
                               <p className="text-white text-sm font-medium truncate">{line.product_name}</p>
                               <p className="text-white/70 text-xs">
-                                {line.unit_price} {getText("currency")} × {line.quantity}
-                                {line.quantity_grams && ` (${line.quantity_grams}g)`}
+                                {line.sale_unit === 'gram' && `${line.quantity_grams}g × ${line.unit_price}`}
+                                {line.sale_unit === 'kilogram' && `${(line.quantity_grams || 0) / 1000}kg × ${line.unit_price}`}
+                                {(!line.sale_unit || line.sale_unit === 'piece') && `${line.quantity} pcs × ${line.unit_price}`}
                               </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -3989,6 +3950,19 @@ export function PosAgentApp() {
                     <CardTitle className="text-white">{getText("recentSales")}</CardTitle>
                   </div>
                   <div className="flex items-center gap-2">
+                    {sales && sales.length > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedSales(new Set(sales.map(s => s.id)));
+                          toast.success(`تم تحديد ${sales.length} عملية بيع`);
+                        }}
+                        className="bg-green-500/20 border-green-500/30 text-green-300 hover:bg-green-500/30"
+                      >
+                        تحديد الكل
+                      </Button>
+                    )}
                     {selectedSales.size > 0 && (
                       <Button
                         variant="outline"
@@ -3997,7 +3971,7 @@ export function PosAgentApp() {
                         className="bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
-                        {getText("deleteSelected")} ({selectedSales.size})
+                        حذف المحدد ({selectedSales.size})
                       </Button>
                     )}
                     {sales && sales.length > 0 && (
@@ -4005,7 +3979,7 @@ export function PosAgentApp() {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          if (window.confirm("هل أنت متأكد من حذف جميع المبيعات؟")) {
+                          if (window.confirm(`هل أنت متأكد من حذف جميع ${sales.length} عملية بيع؟`)) {
                             setSelectedSales(new Set(sales.map(s => s.id)));
                             deleteSelectedSales();
                           }

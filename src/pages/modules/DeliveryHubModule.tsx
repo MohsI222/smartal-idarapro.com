@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Radio, LayoutTemplate, QrCode, BarChart3, Lock, MapPin, RefreshCw, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { useBackgroundGps } from "@/hooks/useBackgroundGps";
 import { ensureStoreForUser, fetchProductsFromBackend, fetchOrders } from "@/lib/deliveryHub/api";
 import type { Order, Product, Store } from "@/lib/deliveryHub/types";
 import { OrdersTab } from "./deliveryHub/OrdersTab";
@@ -13,7 +12,6 @@ import { CatalogTab } from "./deliveryHub/CatalogTab";
 import { QrTab } from "./deliveryHub/QrTab";
 import { StatsTab } from "./deliveryHub/StatsTab";
 import { InventoryTab } from "./deliveryHub/InventoryTab";
-import { GpsDashboard } from "@/components/GpsDashboard";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export function DeliveryHubModule() {
@@ -26,14 +24,6 @@ export function DeliveryHubModule() {
   const [orders, setOrders] = useState<Order[]>([]);
 
   const deliveryHubAllowed = isAdmin || (isApproved && approvedModules.includes("delivery_hub"));
-
-  // Background GPS tracking for delivery hub (silent, continuous)
-  useBackgroundGps({
-    enabled: !!token && deliveryHubAllowed, // Only track when logged in and allowed
-    interval: 30000, // Update every 30 seconds
-    enableHighAccuracy: true,
-    context: 'delivery-hub',
-  });
 
   // Memoized callbacks to prevent re-renders
   const handleProductsChange = useCallback((newProducts: Product[]) => {
@@ -146,11 +136,10 @@ export function DeliveryHubModule() {
           <p className="text-xs text-slate-400 mb-4">
             {t("deliveryHub.gps.description")}
           </p>
-          <GpsDashboard
-            publicLinkId={store.slug}
-            context="public-store"
-            token={token}
-          />
+          {/* GPS Dashboard - DISABLED for egress reduction */}
+          <div className="bg-slate-800/50 rounded-lg p-4 text-center text-slate-400">
+            GPS Tracking Disabled - Feature removed to reduce database egress
+          </div>
         </div>
       )}
 

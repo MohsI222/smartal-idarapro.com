@@ -7040,6 +7040,7 @@ registerBase44StudioRoutes(app, { authMiddleware, uploadDir, aiGenerateAllowed }
 registerBackendServices(app, authMiddleware);
 registerDeliveryHubRoutes(app, authMiddleware);
 registerPosAgentRoutes(app, authMiddleware);
+// GPS routes disabled for egress reduction - endpoints return 204 without DB queries
 app.use("/api/gps", gpsRoutes);
 app.use("/api/cloudinary", cloudinaryRouter);
 app.use("/api/inventory", inventoryRoutes);

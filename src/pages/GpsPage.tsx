@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/i18n/I18nProvider";
-import { GpsDashboard } from "@/components/GpsDashboard";
+// import { GpsDashboard } from "@/components/GpsDashboard"; // DISABLED
 
 interface ActivePerson {
   id: string;
@@ -91,14 +91,10 @@ export function GpsPage() {
           </div>
         </CardHeader>
         <CardContent className="p-6">
-          <GpsDashboard
-            key={refreshKey}
-            context="all"
-            token={token}
-            enableDelete={true}
-            isCurrentUser={true}
-            refreshKey={refreshKey}
-          />
+          {/* GPS Dashboard - DISABLED for egress reduction */}
+          <div className="bg-slate-800/50 rounded-lg p-4 text-center text-slate-400">
+            GPS Tracking Disabled - Feature removed to reduce database egress
+          </div>
         </CardContent>
       </Card>
 

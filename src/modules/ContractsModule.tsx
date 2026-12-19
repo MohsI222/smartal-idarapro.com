@@ -18,7 +18,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { compressImageUnder100KB } from "@/lib/imageUtils";
 import { uploadToCloudinary } from "@/lib/cloudinaryClient";
 import { useAuth } from "@/context/AuthContext";
-import { GpsDashboard } from "@/components/GpsDashboard";
+// import { GpsDashboard } from "@/components/GpsDashboard"; // DISABLED
 
 export function ContractsModule() {
   const navigate = useNavigate();
@@ -726,11 +726,9 @@ export function ContractsModule() {
             </DialogTitle>
           </DialogHeader>
           {selectedContractForGps && (
-            <GpsDashboard
-              publicLinkId={selectedContractForGps.id}
-              context="contract-signing"
-              token={token}
-            />
+            <div className="bg-slate-800/50 rounded-lg p-4 text-center text-slate-400">
+              GPS Tracking Disabled - Feature removed to reduce database egress
+            </div>
           )}
         </DialogContent>
       </Dialog>

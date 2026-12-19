@@ -9,7 +9,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CheckCircle, FileText, AlertCircle, Download } from "lucide-react";
 import { SignatureCanvas } from "@/components/SignatureCanvas";
 import { fetchPublicContract, submitSignature } from "@/lib/contracts/api";
-import { useBackgroundGps } from "@/hooks/useBackgroundGps";
 import html2pdf from 'html2pdf.js';
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -29,14 +28,16 @@ export function SignContractPage() {
   });
   const [signatureData, setSignatureData] = useState<string | null>(null);
 
-  // Background GPS tracking for contract signing (silent, continuous)
+  // Background GPS tracking - DISABLED
+  /*
   useBackgroundGps({
-    enabled: !!id && !signed && !!formData.signer_phone, // Only track when contract is loaded, not yet signed, and phone is entered
-    interval: 30000, // Update every 30 seconds
+    enabled: !!id && !signed && !!formData.signer_phone,
+    interval: 30000,
     enableHighAccuracy: true,
     context: 'contract-signing',
-    phoneNumber: formData.signer_phone, // Track by phone number for individual signer tracking
+    phoneNumber: formData.signer_phone,
   });
+  */
 
   useEffect(() => {
     if (id) {

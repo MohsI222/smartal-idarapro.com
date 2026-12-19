@@ -14,8 +14,8 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": false,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
+    // "esModuleInterop": true, // Deprecated with moduleResolution: "bundler"
+    // "allowSyntheticDefaultImports": true, // Deprecated with moduleResolution: "bundler"
     "resolveJsonModule": true,
     "paths": { "@/*": ["./src/*"], "*": ["./*"] },
     "outDir": "./dist",

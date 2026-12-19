@@ -1272,12 +1272,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       console.log("[delivery-hub/stores/public] Fetching store with slug:", slug);
       
       const store = await db.prepare(`
-        SELECT id, name, slug, description, logo_url, banner_url, is_active, address, city, phone, whatsapp, delivery_fee, min_order_amount, created_at,
-               COALESCE(facebook_url, '') as facebook_url,
-               COALESCE(instagram_url, '') as instagram_url,
-               COALESCE(tiktok_url, '') as tiktok_url,
-               COALESCE(youtube_url, '') as youtube_url,
-               COALESCE(twitter_url, '') as twitter_url
+        SELECT id, name, slug, description, logo_url, banner_url, is_active, address, city, phone, whatsapp, delivery_fee, min_order_amount, created_at
         FROM public.delivery_hub_stores
         WHERE slug = ? AND is_active = true
         LIMIT 1

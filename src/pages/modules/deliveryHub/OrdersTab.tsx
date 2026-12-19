@@ -16,7 +16,6 @@ import {
 import { playNewOrderChime } from "@/lib/deliveryHub/chime";
 import { ORDER_STATUS_FLOW, type Order, type OrderStatus } from "@/lib/deliveryHub/types";
 import { OrderChatModal } from "./ChatModal";
-import { GpsDashboard } from "@/components/GpsDashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useServerEvents } from "@/hooks/useServerEvents";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -714,11 +713,9 @@ export function OrdersTab({
               </DialogTitle>
             </DialogHeader>
             {gpsOrder.customer_phone && (
-              <GpsDashboard
-                phoneNumber={gpsOrder.customer_phone}
-                context="delivery-hub"
-                token={authToken}
-              />
+              <div className="bg-slate-800/50 rounded-lg p-4 text-center text-slate-400">
+                GPS Tracking Disabled - Feature removed to reduce database egress
+              </div>
             )}
           </DialogContent>
         </Dialog>
