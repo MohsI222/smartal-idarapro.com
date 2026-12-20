@@ -66,6 +66,7 @@ function InventoryTab({ store }: InventoryTabProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteType, setDeleteType] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [explicitDeleteIds, setExplicitDeleteIds] = useState<string[] | null>(null);
   
   // Form states
   const [newIngredient, setNewIngredient] = useState<Partial<InventoryIngredient>>({
@@ -206,9 +207,10 @@ function InventoryTab({ store }: InventoryTabProps) {
     }
   }
 
-  async function handleBulkDelete(type: 'ingredients' | 'recipes' | 'movements') {
+  async function handleBulkDelete(type: 'ingredients' | 'recipes' | 'movements', explicitIds?: string[]) {
     try {
-      const selectedSet = type === 'ingredients' ? selectedIngredients : 
+      const selectedSet = explicitIds ? new Set(explicitIds) : 
+                          type === 'ingredients' ? selectedIngredients : 
                           type === 'recipes' ? selectedRecipes : selectedMovements;
       
       if (selectedSet.size === 0) return;
@@ -223,6 +225,7 @@ function InventoryTab({ store }: InventoryTabProps) {
       if (type === 'ingredients') setSelectedIngredients(new Set());
       else if (type === 'recipes') setSelectedRecipes(new Set());
       else setSelectedMovements(new Set());
+      setExplicitDeleteIds(null);
       loadData();
     } catch (error) {
       console.error("Error bulk deleting:", error);
@@ -243,9 +246,12 @@ function InventoryTab({ store }: InventoryTabProps) {
     }
   }
 
-  function openDeleteDialog(type: string, target?: string) {
+  function openDeleteDialog(type: string, target?: string, explicitIds?: string[]) {
     setDeleteType(type);
     setDeleteTarget(target || null);
+    if (explicitIds) {
+      setExplicitDeleteIds(explicitIds);
+    }
     setDeleteDialogOpen(true);
   }
 
@@ -257,15 +263,16 @@ function InventoryTab({ store }: InventoryTabProps) {
     } else if (deleteType === 'movement' && deleteTarget) {
       await handleDeleteStockMovement(deleteTarget);
     } else if (deleteType === 'bulk-ingredients') {
-      await handleBulkDelete('ingredients');
+      await handleBulkDelete('ingredients', explicitDeleteIds || undefined);
     } else if (deleteType === 'bulk-recipes') {
-      await handleBulkDelete('recipes');
+      await handleBulkDelete('recipes', explicitDeleteIds || undefined);
     } else if (deleteType === 'bulk-movements') {
-      await handleBulkDelete('movements');
+      await handleBulkDelete('movements', explicitDeleteIds || undefined);
     }
     setDeleteDialogOpen(false);
     setDeleteTarget(null);
     setDeleteType(null);
+    setExplicitDeleteIds(null);
   }
 
   const filteredIngredients = ingredients.filter((ing) =>
@@ -430,15 +437,109 @@ function InventoryTab({ store }: InventoryTabProps) {
                       className="pl-10 bg-slate-800 border-slate-700 text-white w-64"
                     />
                   </div>
-                  <Dialog open={isAddIngredientOpen} onOpenChange={setIsAddIngredientOpen}>
-                    <DialogTrigger asChild>
-                      <Button 
-                        className="bg-gradient-to-r from-purple-600 to-pink-600"
+                  <div className="flex items-center gap-2">
+                    <Dialog open={isAddIngredientOpen} onOpenChange={setIsAddIngredientOpen}>
+                      <DialogTrigger asChild>
+                        <Button 
+                          className="bg-gradient-to-r from-purple-600 to-pink-600"
+                        >
+                          <Plus className="h-4 w-4 mr-2" />
+                          {t("inventory.addIngredient") || "Add Ingredient"}
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="bg-slate-900 border-slate-800 text-white max-w-lg">
+                        <DialogHeader>
+                          <DialogTitle>{t("inventory.addIngredient") || "Add Ingredient"}</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                          <div>
+                            <Label>{t("inventory.name") || "Name"}</Label>
+                            <Input
+                              value={newIngredient.name}
+                              onChange={(e) => setNewIngredient({...newIngredient, name: e.target.value})}
+                              className="bg-slate-800 border-slate-700 text-white"
+                            />
+                          </div>
+                          <div>
+                            <Label>{t("inventory.barcode") || "Barcode"}</Label>
+                            <Input
+                              value={newIngredient.barcode}
+                              onChange={(e) => setNewIngredient({...newIngredient, barcode: e.target.value})}
+                              className="bg-slate-800 border-slate-700 text-white"
+                            />
+                          </div>
+                          <div>
+                            <Label>{t("inventory.unit") || "Unit"}</Label>
+                            <select
+                              value={newIngredient.unit_id}
+                              onChange={(e) => setNewIngredient({...newIngredient, unit_id: e.target.value})}
+                              className="w-full bg-slate-800 border-slate-700 text-white p-2 rounded"
+                            >
+                              <option value="">{t("inventory.selectUnit") || "Select unit"}</option>
+                              {units.map((unit) => (
+                                <option key={unit.id} value={unit.id}>
+                                  {unit.code}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <Label>{t("inventory.currentStock") || "Current Stock"}</Label>
+                            <Input
+                              type="number"
+                              value={newIngredient.current_stock}
+                              onChange={(e) => setNewIngredient({...newIngredient, current_stock: Number(e.target.value)})}
+                              className="bg-slate-800 border-slate-700 text-white"
+                            />
+                          </div>
+                          <div>
+                            <Label>{t("inventory.minStockThreshold") || "Min Stock Threshold"}</Label>
+                            <Input
+                              type="number"
+                              value={newIngredient.min_stock_threshold}
+                              onChange={(e) => setNewIngredient({...newIngredient, min_stock_threshold: Number(e.target.value)})}
+                              className="bg-slate-800 border-slate-700 text-white"
+                            />
+                          </div>
+                          <div>
+                            <Label>{t("inventory.costPerUnit") || "Cost Per Unit"}</Label>
+                            <Input
+                              type="number"
+                              value={newIngredient.cost_per_unit}
+                              onChange={(e) => setNewIngredient({...newIngredient, cost_per_unit: Number(e.target.value)})}
+                              className="bg-slate-800 border-slate-700 text-white"
+                            />
+                          </div>
+                          <div>
+                            <Label>{t("inventory.category") || "Category"}</Label>
+                            <Input
+                              value={newIngredient.category}
+                              onChange={(e) => setNewIngredient({...newIngredient, category: e.target.value})}
+                              className="bg-slate-800 border-slate-700 text-white"
+                            />
+                          </div>
+                          <Button onClick={handleAddIngredient} className="w-full">
+                            {t("inventory.add") || "Add"}
+                          </Button>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                    {ingredients.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => {
+                          if (window.confirm(`هل أنت متأكد من حذف جميع المكونات (${ingredients.length})؟`)) {
+                            const allIngredientIds = ingredients.map(i => i.id);
+                            openDeleteDialog('bulk-ingredients', undefined, allIngredientIds);
+                          }
+                        }}
                       >
-                        <Plus className="h-4 w-4 mr-2" />
-                        {t("inventory.addIngredient") || "Add Ingredient"}
+                        <Trash2 className="h-4 w-4 mr-1" />
+                        حذف الكل
                       </Button>
-                    </DialogTrigger>
+                    )}
+                  </div>
                     <DialogContent className="bg-slate-900 border-slate-800 text-white max-w-lg">
                       <DialogHeader>
                         <DialogTitle>{t("inventory.addIngredient") || "Add Ingredient"}</DialogTitle>
@@ -789,13 +890,30 @@ function InventoryTab({ store }: InventoryTabProps) {
                     </div>
                   )}
                 </div>
-                <Button
-                  className="bg-gradient-to-r from-purple-600 to-pink-600"
-                  onClick={() => setRecipeDialogOpen(true)}
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  {t("inventory.addRecipe") || "Add Recipe"}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    className="bg-gradient-to-r from-purple-600 to-pink-600"
+                    onClick={() => setRecipeDialogOpen(true)}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    {t("inventory.addRecipe") || "Add Recipe"}
+                  </Button>
+                  {recipes.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => {
+                        if (window.confirm(`هل أنت متأكد من حذف جميع الوصفات (${recipes.length})؟`)) {
+                          const allRecipeIds = recipes.map(r => r.id);
+                          openDeleteDialog('bulk-recipes', undefined, allRecipeIds);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      حذف الكل
+                    </Button>
+                  )}
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -876,6 +994,23 @@ function InventoryTab({ store }: InventoryTabProps) {
                         Clear
                       </Button>
                     </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {stockMovements.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => {
+                        if (window.confirm(`هل أنت متأكد من حذف جميع حركات المخزون (${stockMovements.length})؟`)) {
+                          const allMovementIds = stockMovements.map(m => m.id);
+                          openDeleteDialog('bulk-movements', undefined, allMovementIds);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      حذف الكل
+                    </Button>
                   )}
                 </div>
               </div>
