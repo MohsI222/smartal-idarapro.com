@@ -536,17 +536,18 @@ export function OrdersTab({
                     <Button
                       size="sm"
                       variant="destructive"
-                      className="h-6 px-2 text-xs"
+                      className="h-7 px-3 text-xs font-semibold"
                       disabled={bulkDeleting || selectedOrderIds.size === 0}
                       onClick={() => handleBulkDelete(status)}
                     >
-                      {bulkDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                      {bulkDeleting ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                      حذف المحدد ({selectedOrderIds.size})
                     </Button>
                     {columns[status].length > 0 && (
                       <Button
                         size="sm"
                         variant="destructive"
-                        className="h-6 px-2 text-xs"
+                        className="h-7 px-3 text-xs font-semibold bg-red-600 hover:bg-red-700"
                         disabled={bulkDeleting}
                         onClick={() => {
                           if (window.confirm(`هل أنت متأكد من حذف جميع الطلبات ${getStatusLabel(status)}؟`)) {

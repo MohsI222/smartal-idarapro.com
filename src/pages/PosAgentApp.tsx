@@ -3963,10 +3963,10 @@ export function PosAgentApp() {
                     )}
                     {selectedSales.size > 0 && (
                       <Button
-                        variant="outline"
+                        variant="destructive"
                         size="sm"
                         onClick={() => deleteSelectedSales()}
-                        className="bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
+                        className="bg-red-600 hover:bg-red-700"
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
                         حذف المحدد ({selectedSales.size})
@@ -3974,7 +3974,7 @@ export function PosAgentApp() {
                     )}
                     {sales && sales.length > 0 && (
                       <Button
-                        variant="outline"
+                        variant="destructive"
                         size="sm"
                         onClick={() => {
                           if (window.confirm(`هل أنت متأكد من حذف جميع ${sales.length} عملية بيع؟`)) {
@@ -3982,7 +3982,7 @@ export function PosAgentApp() {
                             deleteSelectedSales(allSaleIds);
                           }
                         }}
-                        className="bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
+                        className="bg-red-600 hover:bg-red-700"
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
                         حذف الكل
