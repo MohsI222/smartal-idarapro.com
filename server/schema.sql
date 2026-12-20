@@ -990,6 +990,9 @@ CREATE INDEX IF NOT EXISTS idx_pos_agent_sales_lines_sale_id ON pos_agent_sales_
 -- Add quantity_grams column to pos_agent_sales_lines table
 ALTER TABLE pos_agent_sales_lines ADD COLUMN IF NOT EXISTS quantity_grams DOUBLE PRECISION DEFAULT 0;
 
+-- Add sale_unit column to pos_agent_sales_lines table
+ALTER TABLE pos_agent_sales_lines ADD COLUMN IF NOT EXISTS sale_unit TEXT DEFAULT 'piece';
+
 -- POS Agent Attendance Table
 CREATE TABLE IF NOT EXISTS pos_agent_attendance (
   id TEXT PRIMARY KEY,

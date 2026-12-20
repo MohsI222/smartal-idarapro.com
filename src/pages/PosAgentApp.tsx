@@ -374,6 +374,14 @@ export function PosAgentApp() {
     }
   }, [currentView]);
 
+  // Update filtered products when products or visibility changes
+  useEffect(() => {
+    if (products.length > 0) {
+      const visible = products.filter(p => visibleProductIds.has(p.id));
+      setFilteredProducts(visible);
+    }
+  }, [products, visibleProductIds]);
+
   // SSE for realtime inventory sync from Inventory Dashboard
   // Use SSE to sync inventory changes instead of polling
   useServerEvents({
@@ -858,11 +866,11 @@ export function PosAgentApp() {
 
   const handleCheckoutWithGps = async () => {
     await logGpsLocation('sale');
-    
+
     if (customerPhone.trim()) {
       await addLoyaltyPoints();
     }
-    
+
     await handleCheckout();
   };
   */
@@ -3646,7 +3654,7 @@ export function PosAgentApp() {
                           )}
                         </div>
                         <Button
-                          onClick={handleCheckoutWithGps}
+                          onClick={handleCheckout}
                           disabled={loading}
                           className="w-full bg-green-600 hover:bg-green-700 text-white"
                         >

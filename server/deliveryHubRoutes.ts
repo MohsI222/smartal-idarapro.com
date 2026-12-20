@@ -1273,7 +1273,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       
       const store = await db.prepare(`
         SELECT id, name, slug, description, logo_url, banner_url, is_active, address, city, phone, whatsapp, delivery_fee, min_order_amount, created_at
-        FROM public.delivery_hub_stores
+        FROM delivery_hub_stores
         WHERE slug = ? AND is_active = true
         LIMIT 1
       `).get(slug);
