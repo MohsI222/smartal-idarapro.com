@@ -242,9 +242,10 @@ export function OrdersTab({
     }
   }
 
-  async function handleBulkDelete(status: OrderStatus) {
+  async function handleBulkDelete(status: OrderStatus, orderIds?: string[]) {
     if (!token) return;
-    const ordersToDelete = orders.filter(o => o.status === status && selectedOrderIds.has(o.id));
+    const idsToDelete = orderIds || Array.from(selectedOrderIds);
+    const ordersToDelete = orders.filter(o => o.status === status && idsToDelete.includes(o.id));
     if (ordersToDelete.length === 0) {
       toast.error("يرجى تحديد طلب واحد على الأقل للحذف");
       return;
@@ -253,7 +254,7 @@ export function OrdersTab({
     setBulkDeleting(true);
     try {
       await Promise.all(ordersToDelete.map(o => deleteOrder(token, o.id)));
-      onOrdersChange(orders.filter(o => !selectedOrderIds.has(o.id)));
+      onOrdersChange(orders.filter(o => !idsToDelete.includes(o.id)));
       setSelectedOrderIds(new Set());
       toast.success(`تم حذف ${ordersToDelete.length} طلب بنجاح`);
     } catch (err) {
@@ -549,8 +550,8 @@ export function OrdersTab({
                         disabled={bulkDeleting}
                         onClick={() => {
                           if (window.confirm(`هل أنت متأكد من حذف جميع الطلبات ${getStatusLabel(status)}؟`)) {
-                            toggleSelectAll(status);
-                            handleBulkDelete(status);
+                            const allOrderIds = columns[status].map(o => o.id);
+                            handleBulkDelete(status, allOrderIds);
                           }
                         }}
                       >

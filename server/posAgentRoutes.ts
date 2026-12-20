@@ -416,7 +416,7 @@ router.post("/sales", async (req, res) => {
       token?: string;
       employee_id?: string;
       customer_name?: string;
-      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; unit_price: number; line_total: number }>;
+      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; sale_unit?: string; unit_price: number; line_total: number }>;
       total_amount?: number;
       paid_amount?: number;
       credit_amount?: number;
@@ -462,9 +462,9 @@ router.post("/sales", async (req, res) => {
     for (const line of lines) {
       const lineId = randomUUID();
       await db.prepare(
-        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, quantity_grams, unit_price, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.quantity_grams || 0, line.unit_price, line.line_total);
+        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, quantity_grams, sale_unit, unit_price, line_total)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.quantity_grams || 0, line.sale_unit || 'piece', line.unit_price, line.line_total);
 
       // Update inventory stock
       if (line.quantity_grams && line.quantity_grams > 0) {
@@ -897,7 +897,7 @@ router.post("/standalone-sales", async (req, res) => {
       token?: string;
       employee_id?: string;
       customer_name?: string;
-      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; unit_price: number; line_total: number }>;
+      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; sale_unit?: string; unit_price: number; line_total: number }>;
       total_amount?: number;
       paid_amount?: number;
       credit_amount?: number;
@@ -907,6 +907,8 @@ router.post("/standalone-sales", async (req, res) => {
       check_holder_cin?: string;
       tpe_transaction_id?: string;
     };
+
+    console.log("[POS Agent] Creating standalone sale with lines:", lines);
 
     if (!token || !employee_id || !lines || lines.length === 0) {
       res.status(400).json({ error: "Missing required fields" });
@@ -943,9 +945,9 @@ router.post("/standalone-sales", async (req, res) => {
     for (const line of lines) {
       const lineId = randomUUID();
       await db.prepare(
-        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, quantity_grams, unit_price, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.quantity_grams || 0, line.unit_price, line.line_total);
+        `INSERT INTO pos_agent_sales_lines (id, sale_id, product_id, product_name, quantity, quantity_grams, sale_unit, unit_price, line_total)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(lineId, saleId, line.product_id, line.product_name, line.quantity, line.quantity_grams || 0, line.sale_unit || 'piece', line.unit_price, line.line_total);
 
       // Update inventory stock
       if (line.quantity_grams && line.quantity_grams > 0) {
@@ -1184,61 +1186,10 @@ router.post("/standalone-attendance/clock-out", async (req, res) => {
   }
 });
 
-// DELETE /api/pos-agent/standalone-sales/:id - Delete a sale (public, token-based)
-router.delete("/standalone-sales/:id", async (req, res) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-  try {
-    const { id } = req.params;
-    const { token, employee_id } = req.body as { token?: string; employee_id?: string };
-
-    if (!token || !employee_id) {
-      res.status(400).json({ error: "Token and employee_id are required" });
-      return;
-    }
-
-    // Validate token
-    const tokenData = await db.prepare(
-      `SELECT id, user_id, is_active, expires_at
-       FROM pos_agent_tokens
-       WHERE token = ? AND is_active = 1`
-    ).get(token);
-
-    if (!tokenData) {
-      res.status(404).json({ error: "Invalid or inactive token" });
-      return;
-    }
-
-    // Check if token is expired
-    if (tokenData.expires_at && typeof tokenData.expires_at === 'string' && new Date(tokenData.expires_at) < new Date()) {
-      res.status(401).json({ error: "Token expired" });
-      return;
-    }
-
-    // Delete sale lines first
-    await db.prepare(`DELETE FROM pos_agent_sales_lines WHERE sale_id = ?`).run(id);
-
-    // Delete sale
-    const result = await db.prepare(
-      `DELETE FROM pos_agent_sales WHERE id = ? AND employee_id = ?`
-    ).run(id, employee_id);
-
-    if (result.changes === 0) {
-      res.status(404).json({ error: "Sale not found" });
-      return;
-    }
-
-    res.json({ success: true, message: "Sale deleted successfully" });
-  } catch (error) {
-    console.error("[POS Agent] Error deleting sale:", error);
-    res.status(500).json({ error: "Failed to delete sale" });
-  }
-});
-
 // DELETE /api/pos-agent/standalone-sales/bulk-delete - Bulk delete sales (public, token-based)
+// Must come before /standalone-sales/:id to avoid path collision
 router.delete("/standalone-sales/bulk-delete", async (req, res) => {
+  console.log("[POS Agent] Bulk delete endpoint called");
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -1292,6 +1243,59 @@ router.delete("/standalone-sales/bulk-delete", async (req, res) => {
   } catch (error) {
     console.error("[POS Agent] Error bulk deleting sales:", error);
     res.status(500).json({ error: "Failed to bulk delete sales" });
+  }
+});
+
+// DELETE /api/pos-agent/standalone-sales/:id - Delete a sale (public, token-based)
+router.delete("/standalone-sales/:id", async (req, res) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  try {
+    const { id } = req.params;
+    const { token, employee_id } = req.body as { token?: string; employee_id?: string };
+
+    if (!token || !employee_id) {
+      res.status(400).json({ error: "Token and employee_id are required" });
+      return;
+    }
+
+    // Validate token
+    const tokenData = await db.prepare(
+      `SELECT id, user_id, is_active, expires_at
+       FROM pos_agent_tokens
+       WHERE token = ? AND is_active = 1`
+    ).get(token);
+
+    if (!tokenData) {
+      res.status(404).json({ error: "Invalid or inactive token" });
+      return;
+    }
+
+    // Check if token is expired
+    if (tokenData.expires_at && typeof tokenData.expires_at === 'string' && new Date(tokenData.expires_at) < new Date()) {
+      res.status(401).json({ error: "Token expired" });
+      return;
+    }
+
+    // Delete sale lines first
+    await db.prepare(`DELETE FROM pos_agent_sales_lines WHERE sale_id = ?`).run(id);
+
+    // Delete sale
+    const result = await db.prepare(
+      `DELETE FROM pos_agent_sales WHERE id = ? AND employee_id = ?`
+    ).run(id, employee_id);
+
+    if (result.changes === 0) {
+      res.status(404).json({ error: "Sale not found" });
+      return;
+    }
+
+    res.json({ success: true, message: "Sale deleted successfully" });
+  } catch (error) {
+    console.error("[POS Agent] Error deleting sale:", error);
+    res.status(500).json({ error: "Failed to delete sale" });
   }
 });
 
@@ -1460,7 +1464,7 @@ router.post("/standalone-returns", async (req, res) => {
     const { token, employee_id, lines, total_amount } = req.body as {
       token?: string;
       employee_id?: string;
-      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; unit_price: number; line_total: number }>;
+      lines?: Array<{ product_id: string; product_name: string; quantity: number; quantity_grams?: number; sale_unit?: string; unit_price: number; line_total: number }>;
       total_amount?: number;
     };
 

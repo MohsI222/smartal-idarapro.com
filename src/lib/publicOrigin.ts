@@ -20,23 +20,23 @@ export function getPublicOrigin(): string {
   }
   if (explicit) return explicit.replace(/\/$/, "");
 
-  // In production, fallback to official domain
-  if (!import.meta.env.DEV) {
-    return "https://www.smartal-idarapro.com";
+  // In development, always use localhost/window.location
+  if (import.meta.env.DEV) {
+    if (typeof window === "undefined") return "http://localhost:5173";
+    const { protocol, hostname, host } = window.location;
+    if (!host) return window.location.origin || "";
+    const isLocalHost =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname.endsWith(".local");
+    const proto = isLocalHost ? "http:" : protocol;
+    const origin = `${proto}//${host}`;
+    const base = import.meta.env.BASE_URL || "/";
+    const prefix = base === "/" ? "" : base.replace(/\/$/, "");
+    return `${origin}${prefix}`;
   }
 
-  if (typeof window === "undefined") return "";
-
-  const { protocol, hostname, host } = window.location;
-  if (!host) return window.location.origin || "";
-  const isLocalHost =
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "[::1]" ||
-    hostname.endsWith(".local");
-  const proto = isLocalHost ? "http:" : protocol;
-  const origin = `${proto}//${host}`;
-  const base = import.meta.env.BASE_URL || "/";
-  const prefix = base === "/" ? "" : base.replace(/\/$/, "");
-  return `${origin}${prefix}`;
+  // In production, fallback to official domain
+  return "https://www.smartal-idarapro.com";
 }

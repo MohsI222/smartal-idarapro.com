@@ -374,14 +374,6 @@ export function PosAgentApp() {
     }
   }, [currentView]);
 
-  // Update filtered products when products or visibility changes
-  useEffect(() => {
-    if (products.length > 0) {
-      const visible = products.filter(p => visibleProductIds.has(p.id));
-      setFilteredProducts(visible);
-    }
-  }, [products, visibleProductIds]);
-
   // SSE for realtime inventory sync from Inventory Dashboard
   // Use SSE to sync inventory changes instead of polling
   useServerEvents({
@@ -484,6 +476,8 @@ export function PosAgentApp() {
         console.log("[PosAgentApp] Loaded products:", response.products.map(p => ({ id: p.id, name: p.name, sku: p.sku, stock: p.stock_pieces })));
         console.log("[PosAgentApp] Total products loaded:", response.products.length);
         setProducts(response.products);
+        // POS Agent shows all products by default (no visibility filter)
+        setFilteredProducts(response.products);
         // Re-apply search filter if there's an active search
         if (searchQuery.trim()) {
           handleSearch(searchQuery);
@@ -1128,24 +1122,16 @@ export function PosAgentApp() {
     setSearchQuery(query);
 
     if (!query.trim()) {
-      // Show only visible products if filter is active
-      const productsToShow = visibleProductIds.size > 0 
-        ? products.filter(p => visibleProductIds.has(p.id))
-        : products;
-      setFilteredProducts(productsToShow);
+      // Show all products
+      setFilteredProducts(products);
       setSelectedProductIndex(-1); // No auto-selection
       return;
     }
 
     const lowerQuery = query.toLowerCase();
     
-    // Get the base products to search from (filtered by visibility if needed)
-    const baseProducts = visibleProductIds.size > 0 
-      ? products.filter(p => visibleProductIds.has(p.id))
-      : products;
-    
     // Filter and sort products - same logic as InventoryPosModule (Quick Sale)
-    const filtered = baseProducts
+    const filtered = products
       .filter(p => {
         const nameMatch = p.name && p.name.toLowerCase().includes(lowerQuery);
         const skuMatch = p.sku && p.sku.toLowerCase().includes(lowerQuery);
@@ -1168,7 +1154,7 @@ export function PosAgentApp() {
     setFilteredProducts(filtered);
     setSelectedProductIndex(-1); // No auto-selection
     setSelectedSuggestionIndex(0);
-  }, [products, visibleProductIds]);
+  }, [products]);
 
   const toggleProductVisibility = (productId: string) => {
     setVisibleProductIds(prev => {
@@ -1493,6 +1479,7 @@ export function PosAgentApp() {
 
     setLoading(true);
     try {
+      console.log("[PosAgentApp] Checkout cart:", cart);
       const response = await api<{ success: boolean; sale: Sale; message: string }>("/pos-agent/standalone-sales", {
         method: "POST",
         body: JSON.stringify({
@@ -2145,30 +2132,33 @@ export function PosAgentApp() {
     }
   };
 
-  const deleteSelectedSales = async () => {
-    if (selectedSales.size === 0) {
+  const deleteSelectedSales = async (saleIds?: string[]) => {
+    const idsToDelete = saleIds || Array.from(selectedSales);
+    
+    if (idsToDelete.length === 0) {
       toast.error("يرجى اختيار عمليات بيع للحذف");
       return;
     }
 
-    if (!window.confirm(`هل أنت متأكد من حذف ${selectedSales.size} عملية بيع؟`)) {
+    if (!window.confirm(`هل أنت متأكد من حذف ${idsToDelete.length} عملية بيع؟`)) {
       return;
     }
 
     try {
+      console.log("[PosAgentApp] Deleting sales with IDs:", idsToDelete);
       const response = await api<{ success: boolean; message: string }>("/pos-agent/standalone-sales/bulk-delete", {
         method: "DELETE",
         body: JSON.stringify({
           token: sessionToken,
           employee_id: currentEmployee?.employee_id,
-          sale_ids: Array.from(selectedSales)
+          sale_ids: idsToDelete
         }),
       });
 
       if (response.success) {
-        setSales(prev => prev.filter(s => !selectedSales.has(s.id)));
+        setSales(prev => prev.filter(s => !idsToDelete.includes(s.id)));
         setSelectedSales(new Set());
-        toast.success(`تم حذف ${selectedSales.size} عملية بيع`);
+        toast.success(`تم حذف ${idsToDelete.length} عملية بيع`);
       } else {
         toast.error(response.message || "فشل حذف العمليات المحددة");
       }
@@ -3975,7 +3965,7 @@ export function PosAgentApp() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={deleteSelectedSales}
+                        onClick={() => deleteSelectedSales()}
                         className="bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
@@ -3988,8 +3978,8 @@ export function PosAgentApp() {
                         size="sm"
                         onClick={() => {
                           if (window.confirm(`هل أنت متأكد من حذف جميع ${sales.length} عملية بيع؟`)) {
-                            setSelectedSales(new Set(sales.map(s => s.id)));
-                            deleteSelectedSales();
+                            const allSaleIds = sales.map(s => s.id);
+                            deleteSelectedSales(allSaleIds);
                           }
                         }}
                         className="bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"

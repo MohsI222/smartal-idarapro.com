@@ -118,7 +118,7 @@ async function ensureStoreForOwner(ownerId: string) {
     console.log("[ensureStoreForOwner] Checking for existing store for owner:", ownerId);
     try {
       const existing = await db
-        .prepare(`SELECT * FROM public.delivery_hub_stores WHERE user_id = ? ORDER BY created_at ASC LIMIT 1`)
+        .prepare(`SELECT * FROM delivery_hub_stores WHERE user_id = ? ORDER BY created_at ASC LIMIT 1`)
         .get(ownerId);
       if (existing) {
         console.log("[ensureStoreForOwner] Found existing store:", existing.id);
@@ -128,13 +128,13 @@ async function ensureStoreForOwner(ownerId: string) {
 
       console.log("[ensureStoreForOwner] Creating new store for owner:", ownerId);
       let slug = "demo-store";
-      const taken = await db.prepare(`SELECT id FROM public.delivery_hub_stores WHERE slug = ?`).get(slug);
+      const taken = await db.prepare(`SELECT id FROM delivery_hub_stores WHERE slug = ?`).get(slug);
       if (taken) slug = `demo-store-${Math.random().toString(36).slice(2, 6)}`;
 
       try {
         const storeId = randomUUID();
         await db.prepare(`
-          INSERT INTO public.delivery_hub_stores (
+          INSERT INTO delivery_hub_stores (
             id, user_id, name, tagline, slug, phone, whatsapp, address, city, country,
             banner_url, logo_url, facebook_url, instagram_url, tiktok_url, custom_domain,
             created_at, updated_at
@@ -160,7 +160,7 @@ async function ensureStoreForOwner(ownerId: string) {
           new Date().toISOString()
         );
       console.log("[ensureStoreForOwner] Created new store:", storeId);
-      const newStore = await db.prepare(`SELECT * FROM public.delivery_hub_stores WHERE id = ?`).get(storeId);
+      const newStore = await db.prepare(`SELECT * FROM delivery_hub_stores WHERE id = ?`).get(storeId);
       if (newStore) {
         storeCache.set(ownerId, newStore);
         return newStore;
@@ -173,7 +173,7 @@ async function ensureStoreForOwner(ownerId: string) {
     // Fallback: return the demo store if creation fails
     console.log("[ensureStoreForOwner] Falling back to demo store");
     const demoStore = await db
-      .prepare(`SELECT * FROM public.delivery_hub_stores WHERE slug = 'demo-store'`)
+      .prepare(`SELECT * FROM delivery_hub_stores WHERE slug = 'demo-store'`)
       .get();
     if (demoStore) {
       console.log("[ensureStoreForOwner] Using demo store as fallback:", demoStore.id);
@@ -583,7 +583,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       }
       values.push(ownerId);
       const store = await db
-        .prepare(`UPDATE public.delivery_hub_stores SET ${sets.join(", ")} WHERE user_id = ? RETURNING *`)
+        .prepare(`UPDATE delivery_hub_stores SET ${sets.join(", ")} WHERE user_id = ? RETURNING *`)
         .get(...values);
       if (!store) {
         res.status(404).json({ error: "المتجر غير موجود" });
@@ -621,7 +621,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       // Verify the store belongs to this owner
       const owned = await db
-        .prepare(`SELECT id FROM public.delivery_hub_stores WHERE id = ? AND user_id = ?`)
+        .prepare(`SELECT id FROM delivery_hub_stores WHERE id = ? AND user_id = ?`)
         .get(storeId, ownerId);
 
       if (!owned) {
@@ -630,7 +630,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       }
 
       const products = await db.prepare(`
-        SELECT * FROM public.delivery_hub_products 
+        SELECT * FROM delivery_hub_products 
         WHERE store_id = ? 
         ORDER BY sort_order ASC
       `).all(storeId);
@@ -661,7 +661,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       low_stock_threshold?: number;
     };
     const owned = await db
-      .prepare(`SELECT id FROM public.delivery_hub_stores WHERE id = ? AND user_id = ?`)
+      .prepare(`SELECT id FROM delivery_hub_stores WHERE id = ? AND user_id = ?`)
       .get(b.store_id, ownerId);
     if (!owned) {
       res.status(403).json({ error: "لا تملك هذا المتجر" });
@@ -674,7 +674,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     const id = randomUUID();
     const product = await db
       .prepare(
-        `INSERT INTO public.delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, video_url, in_stock, sort_order, sku, stock_quantity, low_stock_threshold)
+        `INSERT INTO delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, video_url, in_stock, sort_order, sku, stock_quantity, low_stock_threshold)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
       )
       .get(
@@ -730,8 +730,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     values.push(productId, ownerId);
     const product = await db
       .prepare(
-        `UPDATE public.delivery_hub_products SET ${sets.join(", ")}
-         WHERE id = ? AND store_id IN (SELECT id FROM public.delivery_hub_stores WHERE user_id = ?)
+        `UPDATE delivery_hub_products SET ${sets.join(", ")}
+         WHERE id = ? AND store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)
          RETURNING *`
       )
       .get(...values);
@@ -748,7 +748,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     const productId = String(req.params.id);
     const r = await db
       .prepare(
-        `DELETE FROM public.delivery_hub_products WHERE id = ? AND store_id IN (SELECT id FROM public.delivery_hub_stores WHERE user_id = ?)`
+        `DELETE FROM delivery_hub_products WHERE id = ? AND store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)`
       )
       .run(productId, ownerId);
     if (r.changes === 0) {
@@ -771,7 +771,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     const r = await db
       .prepare(
         `UPDATE public.delivery_hub_orders SET status = ?
-         WHERE id = ? AND store_id IN (SELECT id FROM public.delivery_hub_stores WHERE user_id = ?)`
+         WHERE id = ? AND store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)`
       )
       .run(status, orderId, ownerId);
     if (r.changes === 0) {
@@ -831,8 +831,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     values.push(productId, ownerId);
     const product = await db
       .prepare(
-        `UPDATE public.delivery_hub_products SET ${sets.join(", ")}
-         WHERE id = ? AND store_id IN (SELECT id FROM public.delivery_hub_stores WHERE user_id = ?)
+        `UPDATE delivery_hub_products SET ${sets.join(", ")}
+         WHERE id = ? AND store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)
          RETURNING *`
       )
       .get(...values);
@@ -855,8 +855,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     
     // Get all products for this owner
     const products = await db.prepare(`
-      SELECT id FROM public.delivery_hub_products 
-      WHERE store_id IN (SELECT id FROM public.delivery_hub_stores WHERE user_id = ?)
+      SELECT id FROM delivery_hub_products 
+      WHERE store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)
     `).all(ownerId);
     
     if (!products || products.length === 0) {
@@ -870,7 +870,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const randomStock = Math.floor(Math.random() * 40) + 10; // 10-50
       const randomThreshold = Math.floor(Math.random() * 5) + 3; // 3-8
       await db.prepare(`
-        UPDATE public.delivery_hub_products 
+        UPDATE delivery_hub_products 
         SET stock_quantity = ?, low_stock_threshold = ?
         WHERE id = ?
       `).run(randomStock, randomThreshold, (product as { id: string }).id);
@@ -891,7 +891,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     }
     
     const owned = await db
-      .prepare(`SELECT id FROM public.delivery_hub_stores WHERE id = ? AND user_id = ?`)
+      .prepare(`SELECT id FROM delivery_hub_stores WHERE id = ? AND user_id = ?`)
       .get(b.store_id, ownerId);
     if (!owned) {
       res.status(403).json({ error: "لا تملك هذا المتجر" });
@@ -916,7 +916,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         const id = productData.id || randomUUID();
         const product = await db
           .prepare(
-            `INSERT INTO public.delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, video_url, in_stock, sort_order, stock_quantity, low_stock_threshold)
+            `INSERT INTO delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, video_url, in_stock, sort_order, stock_quantity, low_stock_threshold)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET
                title = excluded.title,
@@ -970,7 +970,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
     // Verify ownership
     const owned = await db
-      .prepare(`SELECT id FROM public.delivery_hub_stores WHERE id = ? AND user_id = ?`)
+      .prepare(`SELECT id FROM delivery_hub_stores WHERE id = ? AND user_id = ?`)
       .get(storeId, ownerId);
     if (!owned) {
       res.status(403).json({ error: "لا تملك هذا المتجر" });
@@ -1024,7 +1024,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       // Verify store exists and is active
       const store = await db.prepare(`
-        SELECT id FROM public.delivery_hub_stores WHERE id = ? AND is_active = true
+        SELECT id FROM delivery_hub_stores WHERE id = ? AND is_active = true
       `).get(storeId);
 
       if (!store) {
@@ -1092,7 +1092,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const productIds = b.items.map(item => item.product_id).filter(id => id !== null) as string[];
       if (productIds.length > 0) {
         const existingProducts = await db.prepare(`
-          SELECT id FROM public.delivery_hub_products WHERE id IN (${productIds.map(() => '?').join(',')})
+          SELECT id FROM delivery_hub_products WHERE id IN (${productIds.map(() => '?').join(',')})
         `).all(...productIds);
         const existingIds = new Set((existingProducts || []).map((p: any) => p.id));
         const invalidItems = b.items.filter(item => item.product_id && !existingIds.has(item.product_id));
@@ -1120,7 +1120,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       // Emit SSE event for realtime sync (fetch store owner for public orders)
       try {
-        const store = await db.prepare(`SELECT user_id FROM public.delivery_hub_stores WHERE id = ?`).get(b.store_id);
+        const store = await db.prepare(`SELECT user_id FROM delivery_hub_stores WHERE id = ?`).get(b.store_id);
         if (store) {
           emitDatabaseChange("INSERT", "delivery_hub_orders", { userId: store.user_id, orderId, storeId: b.store_id });
         }
@@ -1166,7 +1166,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
             )
           ) as order_items
         FROM public.delivery_hub_orders o
-        LEFT JOIN public.delivery_hub_stores s ON o.store_id = s.id
+        LEFT JOIN delivery_hub_stores s ON o.store_id = s.id
         LEFT JOIN public.delivery_hub_order_items oi ON o.id = oi.order_id
         WHERE o.id = ?
         GROUP BY o.id, s.slug
@@ -1237,7 +1237,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const order = await db.prepare(`
         SELECT o.id, o.store_id
         FROM public.delivery_hub_orders o
-        INNER JOIN public.delivery_hub_stores s ON o.store_id = s.id
+        INNER JOIN delivery_hub_stores s ON o.store_id = s.id
         WHERE o.id = ? AND s.user_id = ?
       `).get(orderId, ownerId);
       
@@ -1272,7 +1272,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       console.log("[delivery-hub/stores/public] Fetching store with slug:", slug);
       
       const store = await db.prepare(`
-        SELECT id, name, slug, description, logo_url, banner_url, is_active, address, city, phone, whatsapp, delivery_fee, min_order_amount, created_at
+        SELECT id, name, slug, tagline, theme, banner_url, logo_url, phone, whatsapp, address, city, country, delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, youtube_url, twitter_url, custom_domain, created_at, updated_at
         FROM delivery_hub_stores
         WHERE slug = ? AND is_active = true
         LIMIT 1
@@ -1300,7 +1300,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       
       // First get the store by slug
       const store = await db.prepare(`
-        SELECT id FROM public.delivery_hub_stores WHERE slug = ? AND is_active = true
+        SELECT id FROM delivery_hub_stores WHERE slug = ? AND is_active = true
       `).get(slug);
       
       if (!store) {
@@ -1312,10 +1312,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       // Fetch products for this store
       const { limit = 100, offset = 0 } = req.query;
       const products = await db.prepare(`
-        SELECT id, store_id, name, description, price, image_url, category, unit, in_stock, sort_order, created_at
-        FROM public.delivery_hub_products
-        WHERE store_id = ? AND in_stock = true
-        ORDER BY sort_order ASC
+        SELECT id, store_id, title as name, description, price, image_url, category, stock_quantity, in_stock, is_active, created_at, updated_at
+        FROM delivery_hub_products
+        WHERE store_id = ? AND is_active = true
+        ORDER BY created_at DESC
         LIMIT ? OFFSET ?
       `).all((store as { id: string }).id, Number(limit), Number(offset));
       
@@ -1344,8 +1344,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       // Fetch products for this store (including out-of-stock for alerts)
       const products = await db.prepare(`
-        SELECT id, store_id, name, description, price, image_url, category, unit, in_stock, sort_order, created_at
-        FROM public.delivery_hub_products
+        SELECT id, store_id, title as name, description, price, image_url, category, unit, in_stock, sort_order, created_at
+        FROM delivery_hub_products
         WHERE store_id = ?
         ORDER BY sort_order ASC
         LIMIT ? OFFSET ?
