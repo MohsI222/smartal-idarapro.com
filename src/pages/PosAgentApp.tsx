@@ -374,23 +374,32 @@ export function PosAgentApp() {
     }
   }, [currentView]);
 
+  // Debounce function to prevent rapid repeated calls
+  const debounce = (func: () => void, delay: number) => {
+    let timeoutId: NodeJS.Timeout;
+    return (...args: any[]) => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => func(...args), delay);
+    };
+  };
+
   // SSE for realtime inventory sync from Inventory Dashboard
   // Use SSE to sync inventory changes instead of polling
   useServerEvents({
     table: 'inventory_products',
     enabled: !!sessionToken,
-    onUpdate: () => {
+    onUpdate: debounce(() => {
       console.log('[PosAgentApp] SSE: Inventory updated, reloading products...');
       void loadProducts();
-    },
-    onInsert: () => {
+    }, 2000), // 2 second debounce
+    onInsert: debounce(() => {
       console.log('[PosAgentApp] SSE: Product inserted, reloading products...');
       void loadProducts();
-    },
-    onDelete: () => {
+    }, 2000),
+    onDelete: debounce(() => {
       console.log('[PosAgentApp] SSE: Product deleted, reloading products...');
       void loadProducts();
-    }
+    }, 2000)
   });
 
   const loadEmployees = async () => {

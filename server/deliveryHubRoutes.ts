@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { db, getPool } from "./db";
 import { verifyToken } from "./crypto.js";
 import { emitDatabaseChange } from "./eventEmitter";
+import { cache, cacheKeys } from "./cacheManager";
 
 /**
  * مسارات قسم رادار الطلبات والتوصيل (Delivery Hub) على الخادم الموثوق.
@@ -629,12 +630,37 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         return;
       }
 
+      // Check cache first
+      const cacheKey = cacheKeys.deliveryHubProducts(storeId);
+      const cached = cache.getWithETag(cacheKey);
+      const clientETag = req.headers['if-none-match'];
+      
+      if (cached && clientETag && cache.checkETag(cacheKey, clientETag)) {
+        res.status(304);
+        res.setHeader('ETag', cached.etag);
+        res.setHeader('Content-Length', '0');
+        return res.end();
+      }
+      
+      if (cached) {
+        res.setHeader('ETag', cached.etag);
+        return res.json({ products: cached.data });
+      }
+
+      // Fetch from database with specific columns only (not SELECT *)
       const products = await db.prepare(`
-        SELECT * FROM delivery_hub_products 
+        SELECT id, store_id, title, sku, price, original_price, category, 
+               stock_quantity, low_stock_threshold, in_stock, sort_order
+        FROM delivery_hub_products 
         WHERE store_id = ? 
         ORDER BY sort_order ASC
+        LIMIT 100
       `).all(storeId);
 
+      // Cache the result
+      const etag = cache.set(cacheKey, products, 60000); // 60 seconds TTL
+
+      res.setHeader('ETag', etag);
       res.json({ products: products || [] });
     } catch (error) {
       console.error("[delivery-hub/products GET] Error:", error);
@@ -693,6 +719,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         b.stock_quantity ?? 0,
         b.low_stock_threshold ?? 5
       );
+    
+    // Invalidate cache for this store
+    cache.invalidate(cacheKeys.deliveryHubProducts(b.store_id));
+    
     res.json({ product });
   });
 
@@ -739,6 +769,13 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(404).json({ error: "المنتج غير موجود أو لا تملكه" });
       return;
     }
+    
+    // Invalidate cache for this store
+    const storeId = (product as any).store_id;
+    if (storeId) {
+      cache.invalidate(cacheKeys.deliveryHubProducts(storeId));
+    }
+    
     res.json({ product });
   });
 
@@ -746,6 +783,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     const userId = (req as Req).userId;
     const ownerId = await getOrCreateOwnerId(userId);
     const productId = String(req.params.id);
+    
+    // Get store_id before deletion for cache invalidation
+    const product = await db.prepare(`SELECT store_id FROM delivery_hub_products WHERE id = ?`).get(productId);
+    
     const r = await db
       .prepare(
         `DELETE FROM delivery_hub_products WHERE id = ? AND store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)`
@@ -755,6 +796,12 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(404).json({ error: "المنتج غير موجود أو لا تملكه" });
       return;
     }
+    
+    // Invalidate cache for this store
+    if (product && product.store_id) {
+      cache.invalidate(cacheKeys.deliveryHubProducts(product.store_id));
+    }
+    
     res.json({ ok: true });
   });
 

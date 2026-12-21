@@ -50,6 +50,9 @@ import {
 } from "./aiImageGeneration";
 import { initializeSupabaseStorage, uploadFile } from "./supabaseStorage";
 import cloudinaryRouter from "./cloudinaryRoutes";
+import { cache, cacheKeys } from "./cacheManager";
+import { etagMiddleware } from "./etagMiddleware";
+import { responseLogger } from "./responseLogger";
 
 const DEFAULT_TRIAL_BALANCE = 1000;
 
@@ -800,6 +803,9 @@ const app = express();
 app.use(vercelApiUrlRestore);
 applySecurityMiddleware(app);
 app.use(cors(createProductionCorsOptions()));
+
+// Response logger for large responses (>50KB)
+app.use(responseLogger);
 
 // Custom domain middleware for Delivery Hub stores
 app.use(customDomainMiddleware);
@@ -5760,25 +5766,42 @@ app.get("/api/inventory/products", authMiddleware, async (req, res) => {
       res.status(403).json({ error: "القسم غير مفعّل" });
       return;
     }
-    // Deduplicate products by keeping only the latest version of each product (by id)
-    // This prevents duplicate entries in the UI
+    
+    // Check cache first
+    const cacheKey = cacheKeys.inventoryProducts(userId);
+    const cached = cache.getWithETag(cacheKey);
+    const clientETag = req.headers['if-none-match'];
+    
+    if (cached && clientETag && cache.checkETag(cacheKey, clientETag)) {
+      res.status(304);
+      res.setHeader('ETag', cached.etag);
+      res.setHeader('Content-Length', '0');
+      return res.end();
+    }
+    
+    if (cached) {
+      res.setHeader('ETag', cached.etag);
+      return res.json({ products: cached.data });
+    }
+    
+    // Fetch from database with specific columns only (not SELECT *)
     const rows = await db.prepare(`
-      SELECT DISTINCT ON (id) * FROM inventory_products
+      SELECT DISTINCT ON (id) 
+        id, user_id, name, sku, unit_price, stock_pieces, unit_kind, 
+        pieces_per_carton, cost_price, expiry_date, low_stock_alert, 
+        weight_grams, stock_grams, updated_at
+      FROM inventory_products
       WHERE user_id = ?
       ORDER BY id, updated_at DESC
+      LIMIT 100
     `).all(userId);
+    
     console.log("[api/inventory/products GET] Returning", rows.length, "products for user:", userId);
-    // Log stock of first few products for debugging
-    if (rows.length > 0) {
-      console.log("[api/inventory/products GET] Sample stocks:", rows.slice(0, 3).map((p: any) => ({ id: p.id, name: p.name, stock: p.stock_pieces })));
-      // Check if the specific oil product (c778d106-da42-4cdb-9a80-88e070bcee85) is in results
-      const oilProduct = rows.find((p: any) => p.id === 'c778d106-da42-4cdb-9a80-88e070bcee85');
-      if (oilProduct) {
-        console.log("[api/inventory/products GET] زيت كريسطال found:", { id: oilProduct.id, name: oilProduct.name, stock: oilProduct.stock_pieces });
-      } else {
-        console.log("[api/inventory/products GET] زيت كريسطال NOT found in results");
-      }
-    }
+    
+    // Cache the result
+    const etag = cache.set(cacheKey, rows, 60000); // 60 seconds TTL
+    
+    res.setHeader('ETag', etag);
     res.json({ products: rows });
   } catch (error) {
     console.error("[api/inventory/products GET] Error:", error);
@@ -5850,6 +5873,9 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
       // Emit SSE event for realtime sync
       emitDatabaseChange("UPDATE", "inventory_products", { userId, id: existingId });
       
+      // Invalidate cache for this user
+      cache.invalidate(cacheKeys.inventoryProducts(userId));
+      
       res.json({ id: existingId, updated: true });
     } else {
       // Insert new product
@@ -5875,6 +5901,9 @@ app.post("/api/inventory/products", authMiddleware, async (req, res) => {
       
       // Emit SSE event for realtime sync
       emitDatabaseChange("INSERT", "inventory_products", { userId, id });
+      
+      // Invalidate cache for this user
+      cache.invalidate(cacheKeys.inventoryProducts(userId));
       
       res.json({ id, updated: false });
     }
@@ -5972,6 +6001,11 @@ app.post("/api/inventory/products/batch", authMiddleware, async (req, res) => {
       }
     }
     
+    // Invalidate cache for this user if any products were created or updated
+    if (insertedIds.length > 0 || updatedIds.length > 0) {
+      cache.invalidate(cacheKeys.inventoryProducts(userId));
+    }
+    
     res.json({ 
       inserted: insertedIds, 
       updated: updatedIds,
@@ -6053,6 +6087,9 @@ app.patch("/api/inventory/products/:id", authMiddleware, async (req, res) => {
     // Emit SSE event for realtime sync
     emitDatabaseChange("UPDATE", "inventory_products", { userId, id });
     
+    // Invalidate cache for this user
+    cache.invalidate(cacheKeys.inventoryProducts(userId));
+    
     res.json({ ok: true });
   } catch (error) {
     console.error("[api/inventory/products/:id] Error:", error);
@@ -6100,6 +6137,9 @@ app.patch("/api/inventory/products/:id/stock", authMiddleware, async (req, res) 
     // Emit SSE event for realtime sync
     emitDatabaseChange("UPDATE", "inventory_products", { userId, id });
     
+    // Invalidate cache for this user
+    cache.invalidate(cacheKeys.inventoryProducts(userId));
+    
     res.json({ ok: true });
   } catch (error) {
     console.error("[api/inventory/products/:id/stock] Error:", error);
@@ -6139,6 +6179,9 @@ app.delete("/api/inventory/products/:id", authMiddleware, async (req, res) => {
     
     // Emit SSE event for realtime sync
     emitDatabaseChange("DELETE", "inventory_products", { userId, id });
+    
+    // Invalidate cache for this user
+    cache.invalidate(cacheKeys.inventoryProducts(userId));
     
     res.json({ ok: true });
   } catch (error) {
@@ -6573,6 +6616,9 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
     // Include all product IDs that were updated
     console.log("[sale-batch] Emitting SSE event for inventory update:", { userId, productIds: out.productIds });
     emitDatabaseChange("UPDATE", "inventory_products", { userId, productIds: out.productIds });
+
+    // Invalidate cache for this user (sales update inventory)
+    cache.invalidate(cacheKeys.inventoryProducts(userId));
 
     res.json({ id: out.invId, total: out.grandTotal, credit: out.credit });
   } catch (err) {

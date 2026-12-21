@@ -3,6 +3,7 @@ import express from 'express';
 import { Request, Response } from 'express';
 import { db, getPool } from './db';
 import { verifyToken } from './crypto';
+import { cache, cacheKeys } from './cacheManager';
 import type {
   InventoryIngredient,
   InventoryRecipe,
@@ -221,6 +222,9 @@ router.post('/ingredients', async (req: Request, res: Response) => {
         [tenantId, result.rows[0].id, input.current_stock, input.unit_id, tenantId]
       );
     }
+    
+    // Invalidate inventory cache
+    cache.invalidatePattern(`inventory:.*:${tenantId}`);
 
     res.status(201).json(result.rows[0]);
   } catch (error) {

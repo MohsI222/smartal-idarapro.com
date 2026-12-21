@@ -2,6 +2,7 @@ import express from "express";
 import { randomUUID } from "node:crypto";
 import { db } from "./db.js";
 import { emitDatabaseChange } from "./eventEmitter.js";
+import { cache, cacheKeys } from "./cacheManager.js";
 
 // Helper function to update Supabase for real-time sync
 async function updateSupabaseStock(productId: string, _stockChange: number, userId: string) {
@@ -499,6 +500,9 @@ router.post("/sales", async (req, res) => {
       console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
 
+      // Invalidate cache for this user (POS sales update inventory)
+      cache.invalidate(cacheKeys.inventoryProducts((tokenData as any).user_id));
+
       // Sync to Supabase for real-time updates
       if (line.quantity_grams) {
         await updateSupabaseStock(line.product_id, -line.quantity_grams, (tokenData as any).user_id);
@@ -981,6 +985,9 @@ router.post("/standalone-sales", async (req, res) => {
       // Emit SSE event for realtime sync to inventory dashboard
       console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
+
+      // Invalidate cache for this user (POS sales update inventory)
+      cache.invalidate(cacheKeys.inventoryProducts((tokenData as any).user_id));
 
       // Sync to Supabase for real-time updates
       if (line.quantity_grams) {
