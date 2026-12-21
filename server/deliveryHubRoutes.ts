@@ -881,13 +881,18 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       .prepare(
         `UPDATE delivery_hub_products SET ${sets.join(", ")}
          WHERE id = ? AND store_id IN (SELECT id FROM delivery_hub_stores WHERE user_id = ?)
-         RETURNING *`
+         RETURNING id, store_id, title, sku, price, original_price, category, stock_quantity, low_stock_threshold, in_stock`
       )
       .get(...values);
     
     if (!product) {
       res.status(404).json({ error: "المنتج غير موجود أو لا تملكه" });
       return;
+    }
+
+    // Invalidate cache for this store
+    if (product.store_id) {
+      cache.invalidate(cacheKeys.deliveryHubProducts(product.store_id));
     }
 
     // Emit SSE event for realtime sync
@@ -1319,8 +1324,30 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const slug = String(req.params.slug);
       console.log("[delivery-hub/stores/public] Fetching store with slug:", slug);
       
+      // Check cache first
+      const cacheKey = `delivery-hub:store:${slug}`;
+      const cached = cache.getWithETag(cacheKey);
+      const clientETag = req.headers['if-none-match'];
+      
+      if (cached && clientETag && cache.checkETag(cacheKey, clientETag)) {
+        res.status(304);
+        res.setHeader('ETag', cached.etag);
+        res.setHeader('Content-Length', '0');
+        return res.end();
+      }
+      
+      if (cached) {
+        res.setHeader('ETag', cached.etag);
+        return res.json({ store: cached.data });
+      }
+      
+      // Select only light columns, include external URLs but exclude Base64 images
       const store = await db.prepare(`
-        SELECT id, name, slug, tagline, theme, banner_url, logo_url, phone, whatsapp, address, city, country, delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, youtube_url, twitter_url, custom_domain, created_at, updated_at
+        SELECT id, name, slug, tagline, theme, 
+               CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
+               CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
+               phone, whatsapp, address, city, country, 
+               delivery_fee, min_order_amount, is_active, created_at, updated_at
         FROM delivery_hub_stores
         WHERE slug = ? AND is_active = true
         LIMIT 1
@@ -1333,6 +1360,11 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       }
       
       console.log("[delivery-hub/stores/public] Found store:", store.id);
+      
+      // Cache the result
+      const etag = cache.set(cacheKey, store, 60000); // 60 seconds TTL
+      
+      res.setHeader('ETag', etag);
       res.json({ store });
     } catch (error) {
       console.error("[delivery-hub/stores/public] Error:", error);
@@ -1357,17 +1389,42 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         return;
       }
       
-      // Fetch products for this store
+      // Check cache first
+      const cacheKey = cacheKeys.deliveryHubProducts((store as { id: string }).id);
+      const cached = cache.getWithETag(cacheKey);
+      const clientETag = req.headers['if-none-match'];
+      
+      if (cached && clientETag && cache.checkETag(cacheKey, clientETag)) {
+        res.status(304);
+        res.setHeader('ETag', cached.etag);
+        res.setHeader('Content-Length', '0');
+        return res.end();
+      }
+      
+      if (cached) {
+        res.setHeader('ETag', cached.etag);
+        return res.json({ products: cached.data });
+      }
+      
+      // Fetch products for this store - only light columns, include external URLs but exclude Base64
       const { limit = 100, offset = 0 } = req.query;
       const products = await db.prepare(`
-        SELECT id, store_id, title, description, price, original_price, image_url, video_url, category, stock_quantity, in_stock, is_active, created_at, updated_at
+        SELECT id, store_id, title, sku, price, original_price, category, 
+               CASE WHEN image_url LIKE 'data:%' THEN NULL ELSE image_url END AS image_url,
+               CASE WHEN video_url LIKE 'data:%' THEN NULL ELSE video_url END AS video_url,
+               stock_quantity, low_stock_threshold, in_stock, sort_order
         FROM delivery_hub_products
         WHERE store_id = ? AND is_active = true
-        ORDER BY created_at DESC
+        ORDER BY sort_order ASC
         LIMIT ? OFFSET ?
       `).all((store as { id: string }).id, Number(limit), Number(offset));
       
       console.log("[delivery-hub/products/public] Found products:", products?.length || 0);
+      
+      // Cache the result
+      const etag = cache.set(cacheKey, products, 60000); // 60 seconds TTL
+      
+      res.setHeader('ETag', etag);
       res.json({ products: products || [] });
     } catch (error) {
       console.error("[delivery-hub/products/public] Error:", error);

@@ -2420,10 +2420,33 @@ app.get("/api/shift-reports", authMiddleware, async (req, res) => {
     const userId = (req as express.Request & { userId: string }).userId;
     const { limit = 50, offset = 0 } = req.query;
     console.log("[Server /api/shift-reports] Fetching reports for userId:", userId);
+    
+    // Check cache first
+    const cacheKey = `shift-reports:${userId}`;
+    const cached = cache.getWithETag(cacheKey);
+    const clientETag = req.headers['if-none-match'];
+    
+    if (cached && clientETag && cache.checkETag(cacheKey, clientETag)) {
+      res.status(304);
+      res.setHeader('ETag', cached.etag);
+      res.setHeader('Content-Length', '0');
+      return res.end();
+    }
+    
+    if (cached) {
+      res.setHeader('ETag', cached.etag);
+      return res.json(cached.data);
+    }
+    
     const reports = await db
       .prepare(`SELECT id, user_id, shift_date, shift_group, start_time, customer_name, customer_number, week, operations_log, sales_count, stock_add_count, stock_edit_count, total_operations, created_at, updated_at FROM shift_reports WHERE user_id = ? ORDER BY shift_date DESC LIMIT ? OFFSET ?`)
       .all(userId, Number(limit), Number(offset));
     console.log("[Server /api/shift-reports] Found reports:", reports.length);
+    
+    // Cache the result
+    const etag = cache.set(cacheKey, reports, 60000); // 60 seconds TTL
+    
+    res.setHeader('ETag', etag);
     res.json(reports);
   } catch (error) {
     console.error("[User] Error fetching shift reports:", error);
@@ -2485,6 +2508,9 @@ app.post("/api/shift-reports", authMiddleware, async (req, res) => {
       `INSERT INTO shift_reports (id, user_id, shift_date, shift_group, start_time, customer_name, customer_number, week, operations_log, sales_count, stock_add_count, stock_edit_count, total_operations, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`
     ).run(id, userId, shift_date, shift_group, startTime, customerName, customerNumber, weekValue, JSON.stringify(operationsLog), salesCount, stockAddCount, stockEditCount, totalOperations);
+    
+    // Invalidate cache for this user
+    cache.invalidate(`shift-reports:${userId}`);
     
     res.json({ id, message: "Shift report created successfully" });
   } catch (error) {

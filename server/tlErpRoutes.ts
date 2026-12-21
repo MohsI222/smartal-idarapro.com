@@ -6,6 +6,7 @@ import { db } from "./db.js";
 import { paramString } from "./reqParams.js";
 import { buildTlGridExcelBuffer, parseTlGridDeptFromFilename } from "./tlGridExport.js";
 import { emitDatabaseChange } from "./eventEmitter.js";
+import { cache, cacheKeys } from "./cacheManager.js";
 
 export type TlFilesConfig = {
   uploadTl: { single: (field: string) => express.RequestHandler };
@@ -1072,20 +1073,24 @@ export function registerTlErpRoutes(
       res.status(400).json({ error: "worker_id_required" });
       return;
     }
-    const wk = await db.prepare(`SELECT * FROM tl_workers WHERE id = ? AND user_id = ?`).get(workerId, userId) as RowWorker | undefined;
+    const wk = await db.prepare(`SELECT id FROM tl_workers WHERE id = ? AND user_id = ?`).get(workerId, userId) as RowWorker | undefined;
     if (!wk) {
       res.status(404).json({ error: "worker_not_found" });
       return;
     }
-    const all = await db.prepare(`SELECT * FROM tl_workers WHERE user_id = ?`).all(userId) as RowWorker[];
+    const all = await db.prepare(`SELECT id FROM tl_workers WHERE user_id = ?`).all(userId) as RowWorker[];
     const allowed = new Set(messageTargetsFor(wk, all));
+    // Select only light columns, exclude attachments/any heavy data, add LIMIT 30
     const inbox = await db
       .prepare(
-        `SELECT m.*, fw.full_name as from_name, tw.full_name as to_name FROM tl_messages m
+        `SELECT m.id, m.user_id, m.from_worker_id, m.to_worker_id, m.body, m.created_at,
+                fw.full_name as from_name, tw.full_name as to_name
+         FROM tl_messages m
          JOIN tl_workers fw ON fw.id = m.from_worker_id
          JOIN tl_workers tw ON tw.id = m.to_worker_id
          WHERE m.user_id = ? AND (m.to_worker_id = ? OR m.from_worker_id = ?)
-         ORDER BY m.created_at DESC`
+         ORDER BY m.created_at DESC
+         LIMIT 30`
       )
       .all(userId, workerId, workerId);
     res.json({ messages: inbox, allowedRecipientIds: [...allowed] });
