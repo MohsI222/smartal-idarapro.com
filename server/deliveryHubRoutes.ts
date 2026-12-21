@@ -4,6 +4,61 @@ import { db, getPool } from "./db";
 import { verifyToken } from "./crypto.js";
 import { emitDatabaseChange } from "./eventEmitter";
 import { cache, cacheKeys } from "./cacheManager";
+import { uploadToCloudinary } from "./cloudinaryService.js";
+
+/**
+ * Helper: Upload Base64 image/video to Cloudinary and return the URL
+ * If the URL is already an external URL (http/https), return it as-is
+ * If it's null/undefined, return null
+ */
+async function processMediaUrl(url: string | null | undefined, folder: string = 'delivery-hub'): Promise<string | null> {
+  if (!url) return null;
+  
+  // If it's already an external URL, return as-is
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  
+  // If it's Base64, upload to Cloudinary
+  if (url.startsWith('data:')) {
+    try {
+      // Extract the Base64 data (remove data:image/...;base64, prefix)
+      const matches = url.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
+      if (!matches) {
+        console.warn('[processMediaUrl] Invalid Base64 format, returning null');
+        return null;
+      }
+      
+      const mimeType = matches[1];
+      const base64Data = matches[2];
+      const buffer = Buffer.from(base64Data, 'base64');
+      
+      console.log('[processMediaUrl] Uploading Base64 to Cloudinary:', {
+        mimeType,
+        size: buffer.length,
+        folder
+      });
+      
+      const cloudinaryUrl = await uploadToCloudinary(
+        buffer,
+        folder,
+        `upload-${Date.now()}`,
+        mimeType
+      );
+      
+      console.log('[processMediaUrl] Upload successful:', cloudinaryUrl);
+      return cloudinaryUrl;
+    } catch (error) {
+      console.error('[processMediaUrl] Failed to upload Base64 to Cloudinary:', error);
+      // Return null instead of the Base64 to avoid storing it
+      return null;
+    }
+  }
+  
+  // Unknown format, return null
+  console.warn('[processMediaUrl] Unknown URL format, returning null:', url.substring(0, 50));
+  return null;
+}
 
 /**
  * مسارات قسم رادار الطلبات والتوصيل (Delivery Hub) على الخادم الموثوق.
@@ -590,8 +645,27 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       ] as const;
       const sets: string[] = [];
       const values: unknown[] = [];
+      
+      // Process media URLs separately (upload Base64 to Cloudinary)
+      if ('banner_url' in b) {
+        const processedUrl = await processMediaUrl(b.banner_url as string | null, 'delivery-hub/banners');
+        sets.push('banner_url = ?');
+        values.push(processedUrl);
+      }
+      if ('logo_url' in b) {
+        const processedUrl = await processMediaUrl(b.logo_url as string | null, 'delivery-hub/logos');
+        sets.push('logo_url = ?');
+        values.push(processedUrl);
+      }
+      if ('promo_video_url' in b) {
+        const processedUrl = await processMediaUrl(b.promo_video_url as string | null, 'delivery-hub/videos');
+        sets.push('promo_video_url = ?');
+        values.push(processedUrl);
+      }
+      
+      // Handle other fields
       for (const key of allowed) {
-        if (key in b) {
+        if (key in b && key !== 'banner_url' && key !== 'logo_url' && key !== 'promo_video_url') {
           sets.push(`${key} = ?`);
           values.push(b[key]);
         }
@@ -723,6 +797,11 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(400).json({ error: "اسم المنتج مطلوب" });
       return;
     }
+    
+    // Process image_url and video_url - upload Base64 to Cloudinary
+    const processedImageUrl = await processMediaUrl(b.image_url, 'delivery-hub/products');
+    const processedVideoUrl = await processMediaUrl(b.video_url, 'delivery-hub/videos');
+    
     const id = randomUUID();
     const product = await db
       .prepare(
@@ -737,8 +816,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         b.description ?? null,
         b.price ?? 0,
         b.original_price ?? null,
-        b.image_url ?? null,
-        b.video_url ?? null,
+        processedImageUrl,
+        processedVideoUrl,
         b.in_stock ?? true,
         b.sort_order ?? 0,
         b.sku ?? null,
@@ -773,12 +852,27 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     ] as const;
     const sets: string[] = [];
     const values: unknown[] = [];
+    
+    // Process image_url and video_url separately (upload Base64 to Cloudinary)
+    if ('image_url' in b) {
+      const processedUrl = await processMediaUrl(b.image_url as string | null, 'delivery-hub/products');
+      sets.push('image_url = ?');
+      values.push(processedUrl);
+    }
+    if ('video_url' in b) {
+      const processedUrl = await processMediaUrl(b.video_url as string | null, 'delivery-hub/videos');
+      sets.push('video_url = ?');
+      values.push(processedUrl);
+    }
+    
+    // Handle other fields
     for (const key of allowed) {
-      if (key in b) {
+      if (key in b && key !== 'image_url' && key !== 'video_url') {
         sets.push(`${key} = ?`);
         values.push(b[key]);
       }
     }
+    
     if (sets.length === 0) {
       res.status(400).json({ error: "لا توجد بيانات للتحديث" });
       return;

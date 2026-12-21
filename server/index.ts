@@ -8095,17 +8095,27 @@ app.get("/health", (_req, res) => {
 (async () => {
   try {
     await initDatabase();
-    await migrateDeliveryHubStockFields();
-    await migrateDeliveryHubStoreFields();
-    await migratePosAgentCheckFields();
-    await migrateInventoryUpdatedAt();
-    await migrateAutoRealEstateDateFields();
-    await migrateGpsAndRelatedTables();
-    await migrateDeliveryHubOrderFields();
-    await initializeLoyaltyPoints();
-    // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
-    await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
-    await migrateWeightGrams(); // Add weight_grams column
+    
+    // Only run migrations if explicitly enabled or on first run
+    const runMigrations = process.env.RUN_STARTUP_MIGRATIONS === 'true' || process.env.NODE_ENV === 'development';
+    
+    if (runMigrations) {
+      console.log("[Startup] Running startup migrations...");
+      await migrateDeliveryHubStockFields();
+      await migrateDeliveryHubStoreFields();
+      await migratePosAgentCheckFields();
+      await migrateInventoryUpdatedAt();
+      await migrateAutoRealEstateDateFields();
+      await migrateGpsAndRelatedTables();
+      await migrateDeliveryHubOrderFields();
+      await initializeLoyaltyPoints();
+      // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
+      await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
+      await migrateWeightGrams(); // Add weight_grams column
+      console.log("[Startup] Migrations completed");
+    } else {
+      console.log("[Startup] Skipping startup migrations (set RUN_STARTUP_MIGRATIONS=true to enable)");
+    }
     await migrateStockGrams(); // Add stock_grams column for gram-based inventory
 
     // Listen on PORT with 0.0.0.0 for Render
