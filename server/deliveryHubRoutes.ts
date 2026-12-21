@@ -1313,7 +1313,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       // Fetch products for this store
       const { limit = 100, offset = 0 } = req.query;
       const products = await db.prepare(`
-        SELECT id, store_id, title, description, price, image_url, category, stock_quantity, in_stock, is_active, created_at, updated_at
+        SELECT id, store_id, title, description, price, original_price, image_url, video_url, category, stock_quantity, in_stock, is_active, created_at, updated_at
         FROM delivery_hub_products
         WHERE store_id = ? AND is_active = true
         ORDER BY created_at DESC
@@ -1345,7 +1345,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       // Fetch products for this store (including out-of-stock for alerts)
       const products = await db.prepare(`
-        SELECT id, store_id, title, sku, stock_quantity, low_stock_threshold, image_url, category, description, price, sort_order, created_at
+        SELECT id, store_id, title, sku, stock_quantity, low_stock_threshold, image_url, video_url, category, description, price, sort_order, created_at
         FROM delivery_hub_products
         WHERE store_id = ?
         ORDER BY sort_order ASC
