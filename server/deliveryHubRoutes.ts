@@ -119,7 +119,12 @@ async function ensureStoreForOwner(ownerId: string) {
     console.log("[ensureStoreForOwner] Checking for existing store for owner:", ownerId);
     try {
       const existing = await db
-        .prepare(`SELECT * FROM delivery_hub_stores WHERE user_id = ? ORDER BY created_at ASC LIMIT 1`)
+        .prepare(`SELECT id, user_id, name, slug, tagline, theme, phone, whatsapp, address, city, country,
+                  CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
+                  CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
+                  delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, 
+                  youtube_url, twitter_url, custom_domain, created_at, updated_at
+                  FROM delivery_hub_stores WHERE user_id = ? ORDER BY created_at ASC LIMIT 1`)
         .get(ownerId);
       if (existing) {
         console.log("[ensureStoreForOwner] Found existing store:", existing.id);
@@ -161,7 +166,14 @@ async function ensureStoreForOwner(ownerId: string) {
           new Date().toISOString()
         );
       console.log("[ensureStoreForOwner] Created new store:", storeId);
-      const newStore = await db.prepare(`SELECT * FROM delivery_hub_stores WHERE id = ?`).get(storeId);
+      const newStore = await db.prepare(
+        `SELECT id, user_id, name, slug, tagline, theme, phone, whatsapp, address, city, country,
+         CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
+         CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
+         delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, 
+         youtube_url, twitter_url, custom_domain, created_at, updated_at
+         FROM delivery_hub_stores WHERE id = ?`
+      ).get(storeId);
       if (newStore) {
         storeCache.set(ownerId, newStore);
         return newStore;
@@ -174,8 +186,14 @@ async function ensureStoreForOwner(ownerId: string) {
     // Fallback: return the demo store if creation fails
     console.log("[ensureStoreForOwner] Falling back to demo store");
     const demoStore = await db
-      .prepare(`SELECT * FROM delivery_hub_stores WHERE slug = 'demo-store'`)
-      .get();
+      .prepare(
+        `SELECT id, user_id, name, slug, tagline, theme, phone, whatsapp, address, city, country,
+         CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
+         CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
+         delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, 
+         youtube_url, twitter_url, custom_domain, created_at, updated_at
+         FROM delivery_hub_stores WHERE slug = 'demo-store'`
+      ).get();
     if (demoStore) {
       console.log("[ensureStoreForOwner] Using demo store as fallback:", demoStore.id);
       storeCache.set(ownerId, demoStore);
@@ -590,6 +608,12 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         res.status(404).json({ error: "المتجر غير موجود" });
         return;
       }
+      
+      // Invalidate cache for this store's public endpoint
+      if (store.slug) {
+        cache.invalidate(`delivery-hub:store:${store.slug}`);
+      }
+      
       res.json({ store });
     } catch (error) {
       console.error("[Delivery Hub] Error updating store:", error);
@@ -647,9 +671,11 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         return res.json({ products: cached.data });
       }
 
-      // Fetch from database with specific columns only (not SELECT *)
+      // Fetch from database with specific columns only, include external URLs but filter Base64
       const products = await db.prepare(`
         SELECT id, store_id, title, sku, price, original_price, category, 
+               CASE WHEN image_url LIKE 'data:%' THEN NULL ELSE image_url END AS image_url,
+               CASE WHEN video_url LIKE 'data:%' THEN NULL ELSE video_url END AS video_url,
                stock_quantity, low_stock_threshold, in_stock, sort_order
         FROM delivery_hub_products 
         WHERE store_id = ? 
