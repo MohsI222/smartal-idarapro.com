@@ -12,6 +12,7 @@ const MAX_IMAGE_MB = 10;
 const MAX_VIDEO_MB = 20;
 
 function isVideoSrc(value: string): boolean {
+  if (!value) return false;
   // Check if it's a direct video URL (mp4, webm, ogg) or Cloudinary video URL
   return /\.(mp4|webm|ogg)(\?.*)?$/i.test(value) || 
          value.includes('/video/upload/') ||
