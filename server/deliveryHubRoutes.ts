@@ -768,6 +768,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(400).json({ error: "حالة غير صالحة" });
       return;
     }
+    const order = await db.prepare(`SELECT store_id FROM delivery_hub_orders WHERE id = ?`).get(orderId);
     const r = await db
       .prepare(
         `UPDATE public.delivery_hub_orders SET status = ?
@@ -780,7 +781,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     }
 
     // Emit SSE event for realtime sync
-    emitDatabaseChange("UPDATE", "delivery_hub_orders", { userId: ownerId, orderId, status });
+    emitDatabaseChange("UPDATE", "delivery_hub_orders", { userId: ownerId, orderId, status, storeId: order?.store_id });
 
     // Auto-deduct stock when order is completed
     if (status === "completed") {

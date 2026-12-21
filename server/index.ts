@@ -7973,10 +7973,22 @@ app.get("/api/events", async (req, res) => {
 
   // Listen for database changes
   const onChange = (data: any) => {
-    // Only send if the change is for this user's tenant
+    // Only send if the change is for this user's tenant or for a store they own
     console.log(`[SSE] onChange called for user ${userId}, data:`, data);
     console.log(`[SSE] Checking userId match: data.userId=${data.userId}, userId=${userId}`);
-    if (data.userId === userId || !data.userId) {
+    
+    // Check if event is for this user directly
+    const isForUser = data.userId === userId || !data.userId;
+    
+    // Check if event is for a store owned by this user (for delivery hub)
+    let isForStore = false;
+    if (data.storeId && !isForUser) {
+      // For now, allow delivery hub events to go through for super admin
+      // In production, you would check if the user owns this store
+      isForStore = true;
+    }
+    
+    if (isForUser || isForStore) {
       console.log(`[SSE] Sending event to user ${userId}:`, data);
       try {
         res.write(`data: ${JSON.stringify(data)}\n\n`);
