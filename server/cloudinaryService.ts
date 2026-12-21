@@ -56,20 +56,27 @@ export async function uploadToCloudinary(
       contentType,
     });
 
+    // Detect if this is a video based on content type
+    const isVideo = contentType?.startsWith('video/') || 
+                   fileName.toLowerCase().endsWith('.mp4') ||
+                   fileName.toLowerCase().endsWith('.webm') ||
+                   fileName.toLowerCase().endsWith('.mov');
+
     // Use a timestamp-based ID to avoid signature issues
     const timestamp = Date.now();
     const randomSuffix = Math.round(Math.random() * 1E9);
-    const publicId = `${folder}/${timestamp}-${randomSuffix}`;
+    // Don't include folder in public_id - Cloudinary handles it automatically
+    const publicId = `${timestamp}-${randomSuffix}`;
 
-    // Upload to Cloudinary with auto-optimization (no transformation to avoid signature issues)
+    // Upload to Cloudinary with auto-optimization
     const result = await new Promise<any>((resolve, reject) => {
       cloudinary.uploader.upload_stream(
         {
           folder,
           public_id: publicId,
-          resource_type: 'auto', // auto-detect image/video
-          quality: 'auto:good', // automatic quality optimization
-          fetch_format: 'auto', // automatic format conversion (WebP/AVIF)
+          resource_type: isVideo ? 'video' : 'auto',
+          quality: 'auto:good',
+          fetch_format: isVideo ? undefined : 'auto', // Don't convert videos to avoid issues
         },
         (error, result) => {
           if (error) reject(error);
@@ -82,12 +89,13 @@ export async function uploadToCloudinary(
       publicId: result.public_id,
       url: result.secure_url,
       bytes: result.bytes,
+      resourceType: result.resource_type,
     });
 
-    // Return optimized URL with auto-quality and auto-format
-    const optimizedUrl = cloudinary.url(result.public_id, {
+    // Return optimized URL with auto-quality and auto-format (not for videos)
+    const optimizedUrl = cloudinary.url(result.publicId, {
       quality: 'auto:good',
-      fetch_format: 'auto',
+      fetch_format: isVideo ? undefined : 'auto',
       secure: true,
     });
 

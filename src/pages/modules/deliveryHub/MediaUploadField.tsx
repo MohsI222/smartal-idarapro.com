@@ -12,7 +12,10 @@ const MAX_IMAGE_MB = 10;
 const MAX_VIDEO_MB = 20;
 
 function isVideoSrc(value: string): boolean {
-  return value.startsWith("data:video") || /\.(mp4|webm|ogg)(\?.*)?$/i.test(value);
+  // Check if it's a direct video URL (mp4, webm, ogg) or Cloudinary video URL
+  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(value) || 
+         value.includes('/video/upload/') ||
+         value.startsWith('data:video');
 }
 
 function toEmbedVideoUrl(url: string): string {
@@ -45,6 +48,7 @@ export function MediaUploadField({
   placeholder?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const maxMb = kind === "image" ? MAX_IMAGE_MB : MAX_VIDEO_MB;
   const isUploadedFile = value.startsWith("data:");
@@ -70,6 +74,7 @@ export function MediaUploadField({
         toast.success("تم رفع الفيديو بنجاح");
       }
       onChange(result);
+      setPreviewError(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "تعذر معالجة الملف");
     } finally {
@@ -83,7 +88,10 @@ export function MediaUploadField({
       <div className="flex gap-2">
         <Input
           value={isUploadedFile ? "" : value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setPreviewError(false);
+          }}
           placeholder={isUploadedFile ? "تم رفع ملف ✅ — أو الصق رابطاً جديداً لاستبداله" : placeholder ?? "https://..."}
           className="flex-1"
         />
@@ -92,7 +100,7 @@ export function MediaUploadField({
           رفع ملف
         </Button>
         {value && (
-          <Button type="button" variant="outline" size="sm" onClick={() => onChange("")} title="إزالة">
+          <Button type="button" variant="outline" size="sm" onClick={() => { onChange(""); setPreviewError(false); }} title="إزالة">
             <X className="h-4 w-4" />
           </Button>
         )}
@@ -108,12 +116,23 @@ export function MediaUploadField({
         }}
       />
       {value && kind === "image" && (
-        <img src={value} alt="معاينة" className="h-28 w-full rounded-lg object-cover border border-slate-800" />
+        <img 
+          src={value} 
+          alt="معاينة" 
+          className="h-28 w-full rounded-lg object-cover border border-slate-800"
+          onError={() => setPreviewError(true)}
+        />
       )}
-      {value && kind === "video" && isVideoSrc(value) && (
-        <video src={value} controls className="h-40 w-full rounded-lg border border-slate-800 bg-black" />
+      {value && kind === "video" && isVideoSrc(value) && !previewError && (
+        <video 
+          src={value} 
+          controls 
+          preload="metadata"
+          className="h-40 w-full rounded-lg border border-slate-800 bg-black"
+          onError={() => setPreviewError(true)}
+        />
       )}
-      {value && kind === "video" && !isVideoSrc(value) && (
+      {value && kind === "video" && !isVideoSrc(value) && !previewError && (
         <div className="h-40 w-full rounded-lg border border-slate-800 bg-black overflow-hidden">
           <iframe
             src={toEmbedVideoUrl(value)}
@@ -121,7 +140,13 @@ export function MediaUploadField({
             className="h-full w-full"
             allow="autoplay; encrypted-media"
             allowFullScreen
+            onError={() => setPreviewError(true)}
           />
+        </div>
+      )}
+      {previewError && (
+        <div className="h-40 w-full rounded-lg border border-slate-800 bg-slate-900 flex items-center justify-center text-slate-400 text-sm">
+          <p>فشل تحميل المعاينة - الرابط قد يكون غير صالح</p>
         </div>
       )}
     </div>

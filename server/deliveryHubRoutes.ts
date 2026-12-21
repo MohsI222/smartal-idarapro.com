@@ -9,10 +9,11 @@ import { uploadToCloudinary } from "./cloudinaryService.js";
 /**
  * Helper: Upload Base64 image/video to Cloudinary and return the URL
  * If the URL is already an external URL (http/https), return it as-is
- * If it's null/undefined, return null
+ * If it's null/undefined/empty string, return null
  */
 async function processMediaUrl(url: string | null | undefined, folder: string = 'delivery-hub'): Promise<string | null> {
-  if (!url) return null;
+  // Handle null, undefined, or empty string
+  if (!url || url === '') return null;
   
   // If it's already an external URL, return as-is
   if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -33,16 +34,25 @@ async function processMediaUrl(url: string | null | undefined, folder: string = 
       const base64Data = matches[2];
       const buffer = Buffer.from(base64Data, 'base64');
       
+      // Generate appropriate filename based on MIME type
+      const isVideo = mimeType.startsWith('video/');
+      const extension = isVideo ? 'mp4' : 'jpg';
+      const fileName = `upload-${Date.now()}.${extension}`;
+      
+      // Use video-specific folder for videos
+      const uploadFolder = isVideo ? 'delivery-hub-videos' : folder;
+      
       console.log('[processMediaUrl] Uploading Base64 to Cloudinary:', {
         mimeType,
         size: buffer.length,
-        folder
+        folder: uploadFolder,
+        isVideo
       });
       
       const cloudinaryUrl = await uploadToCloudinary(
         buffer,
-        folder,
-        `upload-${Date.now()}`,
+        uploadFolder,
+        fileName,
         mimeType
       );
       

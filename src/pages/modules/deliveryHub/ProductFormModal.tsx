@@ -171,7 +171,7 @@ export function ProductFormModal({
         price: priceNum,
         original_price: originalPrice.trim() ? Number(originalPrice) : null,
         image_url: imageUrl.trim() || FALLBACK_IMAGES.product1,
-        video_url: videoUrl.trim() || null,
+        video_url: videoUrl.trim() || null, // Empty string becomes null
         in_stock: product?.in_stock ?? true,
         sku: sku.trim() || null,
         stock_quantity: parseInt(stockQuantity) || 0,
