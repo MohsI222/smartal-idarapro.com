@@ -92,15 +92,10 @@ export async function uploadToCloudinary(
       resourceType: result.resource_type,
     });
 
-    // Return optimized URL with auto-quality and auto-format (not for videos)
-    const optimizedUrl = cloudinary.url(result.publicId, {
-      quality: 'auto:good',
-      fetch_format: isVideo ? undefined : 'auto',
-      secure: true,
-    });
-
-    console.log('[Cloudinary] Optimized URL:', optimizedUrl);
-    return optimizedUrl;
+    // Return the secure URL directly from the upload result
+    // This avoids folder duplication issues with cloudinary.url()
+    console.log('[Cloudinary] Returning secure URL:', result.secure_url);
+    return result.secure_url;
   } catch (error) {
     console.error('[Cloudinary] Upload error:', error);
     throw error;

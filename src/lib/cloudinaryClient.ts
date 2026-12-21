@@ -77,6 +77,9 @@ export const getOptimizedImageUrl = (
     format?: string;
   } = {}
 ): string => {
+  // Handle null/undefined
+  if (!publicId) return '';
+
   const { width, height, quality = 'auto:good', format = 'auto' } = options;
 
   // If it's already a full URL, return it (Cloudinary URLs are already optimized)
