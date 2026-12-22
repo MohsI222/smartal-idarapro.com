@@ -67,6 +67,12 @@ export async function customDomainMiddleware(
   const normalizedHost = normalizeHostname(host);
   const mainDomain = getMainDomain();
 
+  // Ignore default Render hostname to avoid unnecessary logging
+  if (normalizedHost === "smartal-idarapro-com.onrender.com") {
+    next();
+    return;
+  }
+
   // If it's the main domain or localhost, continue normally
   if (normalizedHost === mainDomain || normalizedHost === "localhost") {
     next();

@@ -1538,12 +1538,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         return res.json({ products: cached.data });
       }
       
-      // Fetch products for this store - only light columns, include external URLs but exclude Base64
-      const { limit = 100, offset = 0 } = req.query;
+      // Fetch products for this store - only light columns, exclude all media URLs to reduce response size
+      const { limit = 20, offset = 0 } = req.query;
       const products = await db.prepare(`
         SELECT id, store_id, title, sku, price, original_price, category, 
-               CASE WHEN image_url LIKE 'data:%' THEN NULL ELSE image_url END AS image_url,
-               CASE WHEN video_url LIKE 'data:%' THEN NULL ELSE video_url END AS video_url,
                stock_quantity, low_stock_threshold, in_stock, sort_order
         FROM delivery_hub_products
         WHERE store_id = ? AND is_active = true

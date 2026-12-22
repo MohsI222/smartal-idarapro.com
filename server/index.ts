@@ -2418,7 +2418,7 @@ app.post("/api/auth/logout", authMiddleware, async (req, res) => {
 app.get("/api/shift-reports", authMiddleware, async (req, res) => {
   try {
     const userId = (req as express.Request & { userId: string }).userId;
-    const { limit = 50, offset = 0 } = req.query;
+    const { limit = 20, offset = 0 } = req.query;
     console.log("[Server /api/shift-reports] Fetching reports for userId:", userId);
     
     // Check cache first
