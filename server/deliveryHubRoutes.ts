@@ -1476,7 +1476,9 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         SELECT id, name, slug, tagline, theme, 
                CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
                CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
-               phone, whatsapp, address, city, country, 
+               CASE WHEN promo_video_url LIKE 'data:%' THEN NULL ELSE promo_video_url END AS promo_video_url,
+               phone, whatsapp, address, city, country,
+               facebook_url, instagram_url, tiktok_url, youtube_url, twitter_url,
                delivery_fee, min_order_amount, is_active, created_at, updated_at
         FROM delivery_hub_stores
         WHERE slug = ? AND is_active = true

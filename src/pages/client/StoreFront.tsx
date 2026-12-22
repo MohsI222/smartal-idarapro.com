@@ -238,7 +238,7 @@ export function StoreFront() {
           <img
             src={store.banner_url}
             alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-25"
+            className="absolute inset-0 h-full w-full object-cover opacity-40"
           />
         )}
         <div className="relative z-10 mx-auto max-w-2xl space-y-3">
