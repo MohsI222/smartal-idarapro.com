@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { PLAN_OPTIONS, planPriceDh, type BillingPeriod } from "@/constants/plans";
+import { PUBLIC_PLAN_OPTIONS, planPriceDh, type BillingPeriod } from "@/constants/plans";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getContractPdfClauses, getContractPdfRowLabels, getContractPaymentNotes } from "@/i18n/contractPdfClauses";
 import { translate } from "@/i18n/strings";
@@ -31,7 +31,7 @@ const ENTITY_IDS = [
 
 export function SubscriptionContractPage() {
   const { t, locale, formatNumber, latinize } = useI18n();
-  const [planId, setPlanId] = useState(PLAN_OPTIONS[0]?.id ?? "");
+  const [planId, setPlanId] = useState(PUBLIC_PLAN_OPTIONS[0]?.id ?? "");
   const [billing, setBilling] = useState<BillingPeriod>("monthly");
   const [entityId, setEntityId] = useState<(typeof ENTITY_IDS)[number]>("enterprise");
 
@@ -48,7 +48,7 @@ export function SubscriptionContractPage() {
   const [signaturePlace, setSignaturePlace] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const plan = useMemo(() => PLAN_OPTIONS.find((p) => p.id === planId) ?? PLAN_OPTIONS[0], [planId]);
+  const plan = useMemo(() => PUBLIC_PLAN_OPTIONS.find((p) => p.id === planId) ?? PUBLIC_PLAN_OPTIONS[0], [planId]);
   const priceDh = plan ? planPriceDh(plan, billing) : 0;
 
   const planLabelAr = useMemo(
@@ -248,7 +248,7 @@ export function SubscriptionContractPage() {
                 value={planId}
                 onChange={(e) => setPlanId(e.target.value)}
               >
-                {PLAN_OPTIONS.map((p) => (
+                {PUBLIC_PLAN_OPTIONS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {latinize(translate(locale, p.labelKey))}
                   </option>

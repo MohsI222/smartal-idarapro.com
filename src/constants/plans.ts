@@ -6,7 +6,6 @@ export const ALL_SAAS_MODULE_IDS: SectionId[] = [
   "law",
   "acc",
   "edu",
-  "visa",
   "inventory",
   "members",
   "company",
@@ -50,6 +49,8 @@ export type PlanOption = {
   accent: PlanAccent;
   /** يُعرض في الصفحة الرئيسية كخطة مميزة */
   spotlight?: boolean;
+  /** يُعرض فقط للسوبر أدمن */
+  superAdminOnly?: boolean;
 };
 
 /**
@@ -92,7 +93,7 @@ export const PLAN_OPTIONS: PlanOption[] = [
     priceMonthlyDh: 599,
     priceYearlyDh: 5000,
     accent: "fuchsia",
-    modules: ["visa", "legal_ai", "inventory", "acc", "gov", "chat", "reminders"],
+    modules: ["legal_ai", "inventory", "acc", "gov", "chat", "reminders"],
   },
   {
     id: "cars_real_estate",
@@ -110,7 +111,7 @@ export const PLAN_OPTIONS: PlanOption[] = [
     priceMonthlyDh: 399,
     priceYearlyDh: 3830,
     accent: "emerald",
-    modules: ["inventory", "acc", "members", "chat"],
+    modules: ["inventory", "acc", "members", "chat", "transport_logistics"],
   },
   {
     id: "retail_pro",
@@ -179,6 +180,16 @@ export const PLAN_OPTIONS: PlanOption[] = [
       "reminders",
     ],
   },
+  {
+    id: "visa_premium",
+    labelKey: "plan.visaPremium",
+    blurbKey: "plan.visaPremium.blurb",
+    priceMonthlyDh: 100,
+    priceYearlyDh: 1000,
+    accent: "violet",
+    modules: ["visa"],
+    superAdminOnly: true,
+  },
 ];
 
 /** إضافة رادار التأشيرة (Premium) — موافقة الأدمن */
@@ -186,7 +197,13 @@ export const VISA_PREMIUM_ADDON_DH = 100;
 export const VISA_PREMIUM_PLAN_ID = "visa_premium";
 
 /** خطط تتضمن رادار التأشيرة بدون موافقة إضافية */
-export const PLANS_WITH_INCLUDED_VISA = new Set(["libraries_plus", "enterprises_schools"]);
+export const PLANS_WITH_INCLUDED_VISA = new Set(["enterprises_schools"]);
+
+/** خطط خاصة بالسوبر أدمن فقط */
+export const SUPER_ADMIN_ONLY_PLANS = new Set(["visa_premium"]);
+
+/** خطط للمستخدمين العاديين (استبعاد خطط السوبر أدمن) */
+export const PUBLIC_PLAN_OPTIONS = PLAN_OPTIONS.filter((p) => !p.superAdminOnly);
 
 export function modulesJsonIncludesVisa(modulesJson: string): boolean {
   try {

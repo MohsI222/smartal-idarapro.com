@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { OFFICIAL_WHATSAPP_DIGITS } from "@/constants/contact";
 import {
-  PLAN_OPTIONS,
+  PUBLIC_PLAN_OPTIONS,
   type BillingPeriod,
   planPriceDh,
   yearlySavingsDh,
@@ -39,8 +39,8 @@ export function Pay() {
   const planFromUrl = searchParams.get("plan");
   const initialPlan = useMemo(() => {
     const id = planFromUrl?.trim();
-    if (id && PLAN_OPTIONS.some((p) => p.id === id)) return id;
-    return PLAN_OPTIONS[0].id;
+    if (id && PUBLIC_PLAN_OPTIONS.some((p) => p.id === id)) return id;
+    return PUBLIC_PLAN_OPTIONS[0].id;
   }, [planFromUrl]);
   const [planId, setPlanId] = useState(initialPlan);
   const [billing, setBilling] = useState<BillingPeriod>("monthly");
@@ -178,7 +178,7 @@ export function Pay() {
         <div className="space-y-4">
           <Label className="text-base font-bold text-white">{t("pay.planLabel")}</Label>
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-3">
-            {PLAN_OPTIONS.map((p) => (
+            {PUBLIC_PLAN_OPTIONS.map((p) => (
               <PremiumPlanCard
                 key={p.id}
                 mode="pay"

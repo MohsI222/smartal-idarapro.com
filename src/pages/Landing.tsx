@@ -17,7 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { PremiumPlanCard } from "@/components/pricing/PremiumPlanCard";
 import { PlatformGuideAssistant } from "@/components/PlatformGuideAssistant";
 import { OFFICIAL_EMAIL, OFFICIAL_WHATSAPP_DIGITS } from "@/constants/contact";
-import { PLAN_OPTIONS } from "@/constants/plans";
+import { PUBLIC_PLAN_OPTIONS } from "@/constants/plans";
 import { HOW_IT_WORKS_VIDEO_IDS, YOUTUBE_CHANNEL_URL } from "@/constants/youtube";
 import { useI18n } from "@/i18n/I18nProvider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -296,7 +296,7 @@ export function Landing() {
           <p className="text-slate-500 mt-2 max-w-2xl mx-auto">{t("landing.plansSubtitle")}</p>
         </div>
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {PLAN_OPTIONS.map((p) => (
+          {PUBLIC_PLAN_OPTIONS.map((p) => (
             <PremiumPlanCard
               key={p.id}
               mode="landing"
