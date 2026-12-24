@@ -39,7 +39,7 @@ export function OrderChatModal({
       });
     const unsubscribe = pollOrderMessages(orderId, (msg) => {
       setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-    }, 5000);
+    });
     return () => {
       cancelled = true;
       unsubscribe();

@@ -7,6 +7,66 @@ import { cache, cacheKeys } from "./cacheManager";
 import { uploadToCloudinary } from "./cloudinaryService.js";
 
 /**
+ * In-Memory Cache for public store and products with TTL
+ * Reduces repeated database queries for public endpoints
+ */
+const PUBLIC_CACHE_TTL = 90 * 1000; // 90 seconds
+const PUBLIC_CACHE_MAX_SIZE = 100;
+
+interface CacheEntry<T> {
+  data: T;
+  expiresAt: number;
+}
+
+const publicCache = new Map<string, CacheEntry<any>>();
+
+function getFromCache<T>(key: string): T | null {
+  const entry = publicCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    publicCache.delete(key);
+    return null;
+  }
+  return entry.data as T;
+}
+
+function setCache<T>(key: string, data: T): void {
+  // Remove expired entries to prevent memory leak
+  const now = Date.now();
+  for (const [k, v] of publicCache.entries()) {
+    if (now > v.expiresAt) {
+      publicCache.delete(k);
+    }
+  }
+  
+  // Enforce max size
+  if (publicCache.size >= PUBLIC_CACHE_MAX_SIZE) {
+    const firstKey = publicCache.keys().next().value;
+    if (firstKey) publicCache.delete(firstKey);
+  }
+  
+  publicCache.set(key, {
+    data,
+    expiresAt: Date.now() + PUBLIC_CACHE_TTL
+  });
+}
+
+/**
+ * Invalidate cache for a specific store
+ * Call this when products, store settings, or orders change
+ */
+function invalidateStoreCache(slugOrStoreId: string): void {
+  const prefix = slugOrStoreId.startsWith('store:') ? slugOrStoreId : `store:${slugOrStoreId}`;
+  const productPrefix = slugOrStoreId.startsWith('products:') ? slugOrStoreId : `products:${slugOrStoreId}`;
+  
+  for (const key of publicCache.keys()) {
+    if (key.startsWith(prefix) || key.startsWith(productPrefix)) {
+      publicCache.delete(key);
+    }
+  }
+}
+
+/**
  * Helper: Upload Base64 image/video to Cloudinary and return the URL
  * If the URL is already an external URL (http/https), return it as-is
  * If it's null/undefined/empty string, return null
@@ -696,6 +756,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       // Invalidate cache for this store's public endpoint
       if (store.slug) {
         cache.invalidate(`delivery-hub:store:${store.slug}`);
+        invalidateStoreCache(store.slug);
       }
       
       res.json({ store });
@@ -837,6 +898,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     
     // Invalidate cache for this store
     cache.invalidate(cacheKeys.deliveryHubProducts(b.store_id));
+    invalidateStoreCache(b.store_id);
     
     res.json({ product });
   });
@@ -965,6 +1027,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       console.log(`[DeliveryHub] Order ${orderId} marked as completed, deducting stock...`);
       try {
         await deductStockForOrder(orderId, userId);
+        // Invalidate cache for this store since stock changed
+        if (order?.store_id) {
+          invalidateStoreCache(order.store_id);
+        }
       } catch (error) {
         console.error("[DeliveryHub] Error deducting stock for order:", error);
         // Don't fail the order update if stock deduction fails
@@ -1023,6 +1089,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     // Invalidate cache for this store
     if (product.store_id) {
       cache.invalidate(cacheKeys.deliveryHubProducts(product.store_id));
+      invalidateStoreCache(product.store_id);
     }
 
     // Emit SSE event for realtime sync
@@ -1499,6 +1566,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const etag = cache.set(cacheKey, store, 60000); // 60 seconds TTL
       
       res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', 'public, max-age=30');
       res.json({ store });
     } catch (error) {
       console.error("[delivery-hub/stores/public] Error:", error);
@@ -1559,6 +1627,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const etag = cache.set(cacheKey, products, 60000); // 60 seconds TTL
       
       res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', 'public, max-age=30');
       res.json({ products: products || [] });
     } catch (error) {
       console.error("[delivery-hub/products/public] Error:", error);

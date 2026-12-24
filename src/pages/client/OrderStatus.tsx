@@ -63,9 +63,9 @@ export function OrderStatus() {
         if (!cancelled) setLoading(false);
       });
 
-    const unsubOrder = pollOrder(orderId, (o) => setOrder((prev) => (prev ? { ...prev, ...o } : prev)), 5000);
+    const unsubOrder = pollOrder(orderId, (o) => setOrder((prev) => (prev ? { ...prev, ...o } : prev)));
     const unsubMsgs = pollOrderMessages(orderId, (m) =>
-      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m])), 5000
+      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]))
     );
 
     return () => {

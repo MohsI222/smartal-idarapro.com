@@ -280,7 +280,7 @@ export async function sendOrderMessage(
 export function pollStoreOrders(
   storeId: string,
   handlers: { onInsert?: (order: Order) => void; onUpdate?: (order: Order) => void },
-  intervalMs: number = 30000
+  intervalMs: number = 300000
 ): () => void {
   console.warn("[pollStoreOrders] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastOrders: Order[] = [];
@@ -314,7 +314,7 @@ export function pollStoreOrders(
   return () => clearInterval(interval);
 }
 
-export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 5000): () => void {
+export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 300000): () => void {
   console.warn("[pollOrder] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastStatus: string | null = null;
 
@@ -333,7 +333,7 @@ export function pollOrder(orderId: string, onUpdate: (order: Order) => void, int
   return () => clearInterval(interval);
 }
 
-export function pollOrderMessages(orderId: string, onInsert: (message: OrderMessage) => void, intervalMs: number = 5000): () => void {
+export function pollOrderMessages(orderId: string, onInsert: (message: OrderMessage) => void, intervalMs: number = 300000): () => void {
   console.warn("[pollOrderMessages] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastMessages: OrderMessage[] = [];
 

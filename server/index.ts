@@ -6398,7 +6398,7 @@ app.post("/api/inventory/sale", authMiddleware, async (req, res) => {
   }
   const qty = Math.max(1, Math.floor(Number(b.qty_pieces)));
   const product = await db
-    .prepare("SELECT * FROM inventory_products WHERE id = ? AND user_id = ?")
+    .prepare("SELECT id, name, unit_price, stock_pieces, cost_price FROM inventory_products WHERE id = ? AND user_id = ?")
     .get(b.product_id, userId) as
     | {
         id: string;
@@ -6497,7 +6497,7 @@ app.post("/api/inventory/sale-batch", authMiddleware, async (req, res) => {
         }
         
         const product = (await pq(
-          "SELECT * FROM inventory_products WHERE id = ? AND user_id = ?"
+          "SELECT id, name, unit_price, stock_pieces, stock_grams, weight_grams, cost_price FROM inventory_products WHERE id = ? AND user_id = ?"
         ).get(row.product_id, userId)) as
           | {
               id: string;
