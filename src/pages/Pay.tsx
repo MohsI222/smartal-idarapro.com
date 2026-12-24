@@ -65,7 +65,7 @@ export function Pay() {
     void navigator.clipboard.writeText(v);
   };
 
-  const selected = PLAN_OPTIONS.find((p) => p.id === planId)!;
+  const selected = PUBLIC_PLAN_OPTIONS.find((p) => p.id === planId)!;
   const priceNow = planPriceDh(selected, billing);
   const savePct = yearlySavingsPercent(selected);
 
