@@ -13,7 +13,7 @@ import {
   updateProductStock,
   deleteOrder,
 } from "@/lib/deliveryHub/api";
-import { playNewOrderChime } from "@/lib/deliveryHub/chime";
+import { playNewOrderChime, playOrderStatusChime } from "@/lib/deliveryHub/chime";
 import { ORDER_STATUS_FLOW, type Order, type OrderStatus } from "@/lib/deliveryHub/types";
 import { OrderChatModal } from "./ChatModal";
 import { useAuth } from "@/context/AuthContext";
@@ -176,6 +176,11 @@ export function OrdersTab({
       await updateOrderStatus(token, order.id, next);
       onOrdersChange(orders.map((o) => (o.id === order.id ? { ...o, status: next } : o)));
       toast.success(t("orders.status.updated", { status: getStatusLabel(next) }));
+      
+      // Play sound alert for status changes
+      if (next === "preparing" || next === "delivering") {
+        playOrderStatusChime();
+      }
 
       // Deduct stock when order is completed
       if (next === "completed" && order.order_items) {

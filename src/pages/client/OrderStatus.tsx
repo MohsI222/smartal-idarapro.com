@@ -13,6 +13,7 @@ import {
   pollOrderMessages,
 } from "@/lib/deliveryHub/api";
 import { ORDER_STATUS_FLOW, type Order, type OrderStatus, type OrderMessage } from "@/lib/deliveryHub/types";
+import { playOrderStatusChime } from "@/lib/deliveryHub/chime";
 import { useI18n } from "@/i18n/I18nProvider";
 import { InvoiceModal } from "@/components/client/InvoiceModal";
 import type { CartEntry } from "@/components/client/CartDrawer";
@@ -77,6 +78,14 @@ export function OrderStatus() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // Play sound when order is completed
+  useEffect(() => {
+    if (order?.status === "completed") {
+      playOrderStatusChime();
+      toast.success(t("orders.status.completed") + " ✅");
+    }
+  }, [order?.status, t]);
 
   async function handleSend() {
     if (!orderId || !text.trim()) return;
