@@ -958,7 +958,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     }
 
     // Emit SSE event for realtime sync
-    emitDatabaseChange("UPDATE", "delivery_hub_orders", { userId: ownerId, orderId, status, storeId: order?.store_id });
+    emitDatabaseChange("UPDATE", "delivery_hub_orders", { userId, orderId, status, storeId: order?.store_id });
 
     // Auto-deduct stock when order is completed
     if (status === "completed") {
@@ -1026,7 +1026,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     }
 
     // Emit SSE event for realtime sync
-    emitDatabaseChange("UPDATE", "delivery_hub_products", { userId: ownerId, productId });
+    emitDatabaseChange("UPDATE", "delivery_hub_products", { userId, productId });
 
     res.json({ product });
   });
@@ -1439,7 +1439,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       await db.prepare(`DELETE FROM public.delivery_hub_orders WHERE id = ?`).run(orderId);
 
       // Emit SSE event for realtime sync
-      emitDatabaseChange("DELETE", "delivery_hub_orders", { userId: ownerId, orderId });
+      emitDatabaseChange("DELETE", "delivery_hub_orders", { userId, orderId });
 
       res.json({ success: true });
     } catch (error) {
