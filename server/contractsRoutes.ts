@@ -514,11 +514,13 @@ router.post("/api/contracts/:id/sign", async (req, res) => {
 router.get("/api/contract-templates", authMiddleware, async (req, res) => {
   try {
     const userId = (req as Req).userId;
+    const { limit = 20, offset = 0 } = req.query;
     const templates = await db.prepare(`
-      SELECT * FROM public.contract_templates 
+      SELECT id, user_id, name, description, contract_type, is_public, logo_url, created_at, updated_at FROM public.contract_templates
       WHERE user_id = ? OR is_public = true
       ORDER BY created_at DESC
-    `).all(userId);
+      LIMIT ? OFFSET ?
+    `).all(userId, Number(limit), Number(offset));
     
     res.json({ templates: templates || [] });
   } catch (error) {

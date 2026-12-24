@@ -3739,7 +3739,7 @@ app.get("/api/hr/permissions/:employeeId", authMiddleware, async (req, res) => {
   const employeeId = paramString(req.params.employeeId);
   try {
     const permissions = await db.prepare(`
-      SELECT id, employee_id, can_access_inventory, can_access_pos, can_access_delivery, can_access_reports, can_access_contracts, can_access_gps, can_access_nfc, updated_at FROM permissions WHERE employee_id = ?
+      SELECT id, employee_id, can_access_inventory, can_access_delivery, can_access_reports, can_access_contracts, can_access_gps, can_access_nfc, updated_at FROM permissions WHERE employee_id = ?
     `).get(employeeId);
     res.json({ permissions: permissions || null });
   } catch (error) {
