@@ -1733,12 +1733,13 @@ app.get("/api/me", authMiddleware, async (req, res) => {
 
 // Super Admin API endpoints to bypass RLS
 // These endpoints allow Super Admin to manage all data across all users
-app.get("/api/super-admin/inventory-products", authMiddleware, platformSettingsEditor, async (_req, res) => {
+app.get("/api/super-admin/inventory-products", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
-    // Get all inventory products (bypass RLS) - remove category column which may not exist
+    const { limit = 50, offset = 0 } = req.query;
+    // Get all inventory products (bypass RLS) - remove category column which may not exist, with pagination
     const products = await db
-      .prepare(`SELECT id, user_id, name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url, updated_at FROM inventory_products ORDER BY name ASC`)
-      .all();
+      .prepare(`SELECT id, user_id, name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url, updated_at FROM inventory_products ORDER BY name ASC LIMIT ? OFFSET ?`)
+      .all(Number(limit), Number(offset));
     res.json(products);
   } catch (error) {
     console.error("[Super Admin] Error fetching inventory products:", error);
@@ -1837,12 +1838,13 @@ app.delete("/api/super-admin/inventory-products/:id", authMiddleware, platformSe
   }
 });
 
-app.get("/api/super-admin/hr-employees", authMiddleware, platformSettingsEditor, async (_req, res) => {
+app.get("/api/super-admin/hr-employees", authMiddleware, platformSettingsEditor, async (req, res) => {
   try {
-    // Get all HR employees (bypass RLS)
+    const { limit = 50, offset = 0 } = req.query;
+    // Get all HR employees (bypass RLS) with pagination
     const employees = await db
-      .prepare(`SELECT id, user_id, name, employee_id FROM hr_employees ORDER BY created_at DESC`)
-      .all();
+      .prepare(`SELECT id, user_id, name, employee_id FROM hr_employees ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .all(Number(limit), Number(offset));
     res.json(employees);
   } catch (error) {
     console.error("[Super Admin] Error fetching HR employees:", error);
@@ -8028,7 +8030,8 @@ app.get("/api/events", async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-  console.log(`[SSE] Client connected for user: ${userId}`);
+  const DEBUG_LOGS = process.env.DEBUG_LOGS === 'true';
+  if (DEBUG_LOGS) console.log(`[SSE] Client connected for user: ${userId}`);
 
   // Send initial connection message
   res.write(`data: ${JSON.stringify({ type: "connected", userId })}\n\n`);
@@ -8046,12 +8049,14 @@ app.get("/api/events", async (req, res) => {
   // Listen for database changes
   const onChange = (data: any) => {
     // Only send if the change is for this user's tenant or for a store they own
-    console.log(`[SSE] onChange called for user ${userId}, data:`, data);
-    console.log(`[SSE] Checking userId match: data.userId=${data.userId}, userId=${userId}`);
-    
+    if (DEBUG_LOGS) {
+      console.log(`[SSE] onChange called for user ${userId}, data:`, data);
+      console.log(`[SSE] Checking userId match: data.userId=${data.userId}, userId=${userId}`);
+    }
+
     // Check if event is for this user directly
     const isForUser = data.userId === userId || !data.userId;
-    
+
     // Check if event is for a store owned by this user (for delivery hub)
     let isForStore = false;
     if (data.storeId && !isForUser) {
@@ -8059,26 +8064,26 @@ app.get("/api/events", async (req, res) => {
       // In production, you would check if the user owns this store
       isForStore = true;
     }
-    
+
     if (isForUser || isForStore) {
-      console.log(`[SSE] Sending event to user ${userId}:`, data);
+      if (DEBUG_LOGS) console.log(`[SSE] Sending event to user ${userId}:`, data);
       try {
         res.write(`data: ${JSON.stringify(data)}\n\n`);
-        console.log(`[SSE] Event sent successfully to user ${userId}`);
+        if (DEBUG_LOGS) console.log(`[SSE] Event sent successfully to user ${userId}`);
       } catch (error) {
         console.error(`[SSE] Failed to write to response for user ${userId}:`, error);
       }
     } else {
-      console.log(`[SSE] Skipping event - userId mismatch: data.userId=${data.userId}, expected=${userId}`);
+      if (DEBUG_LOGS) console.log(`[SSE] Skipping event - userId mismatch: data.userId=${data.userId}, expected=${userId}`);
     }
   };
 
   eventEmitter.on("db_change", onChange);
-  console.log(`[SSE] Registered listener for user ${userId}, total listeners:`, eventEmitter.listenerCount("db_change"));
+  if (DEBUG_LOGS) console.log(`[SSE] Registered listener for user ${userId}, total listeners:`, eventEmitter.listenerCount("db_change"));
 
   // Cleanup on client disconnect
   req.on("close", () => {
-    console.log(`[SSE] Client disconnected for user: ${userId}`);
+    if (DEBUG_LOGS) console.log(`[SSE] Client disconnected for user: ${userId}`);
     eventEmitter.off("db_change", onChange);
     clearInterval(heartbeatInterval);
   });

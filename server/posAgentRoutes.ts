@@ -4,14 +4,16 @@ import { db } from "./db.js";
 import { emitDatabaseChange } from "./eventEmitter.js";
 import { cache, cacheKeys } from "./cacheManager.js";
 
+const DEBUG_LOGS = process.env.DEBUG_LOGS === 'true';
+
 // Helper function to update Supabase for real-time sync
 async function updateSupabaseStock(productId: string, _stockChange: number, userId: string) {
   try {
     const supabaseUrl = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? "";
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? "";
-    
+
     if (!supabaseUrl || !supabaseKey) {
-      console.log("[POS Agent] Supabase not configured, skipping sync");
+      if (DEBUG_LOGS) console.log("[POS Agent] Supabase not configured, skipping sync");
       return;
     }
 
@@ -21,7 +23,7 @@ async function updateSupabaseStock(productId: string, _stockChange: number, user
     ).get(productId, userId) as { stock_pieces: number } | undefined;
 
     if (!product) {
-      console.log("[POS Agent] Product not found in Neon, skipping sync");
+      if (DEBUG_LOGS) console.log("[POS Agent] Product not found in Neon, skipping sync");
       return;
     }
 
@@ -41,7 +43,7 @@ async function updateSupabaseStock(productId: string, _stockChange: number, user
     if (!updateResponse.ok) {
       console.error("[POS Agent] Failed to update Supabase:", updateResponse.status);
     } else {
-      console.log("[POS Agent] Successfully synced stock to Supabase:", { productId, newStock });
+      if (DEBUG_LOGS) console.log("[POS Agent] Successfully synced stock to Supabase:", { productId, newStock });
     }
   } catch (error) {
     console.error("[POS Agent] Error syncing to Supabase:", error);
@@ -101,33 +103,33 @@ router.post("/generate-token", async (req, res) => {
   try {
     const userId = (req as any).userId;
 
-    console.log("[POS Agent] generate-token - userId:", userId);
+    if (DEBUG_LOGS) console.log("[POS Agent] generate-token - userId:", userId);
 
     if (!userId) {
-      console.log("[POS Agent] generate-token - Unauthorized: no userId");
+      if (DEBUG_LOGS) console.log("[POS Agent] generate-token - Unauthorized: no userId");
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
 
     // SECURITY: Log who is generating the token
-    console.log("[POS Agent] SECURITY: Token being generated for user_id:", userId);
+    if (DEBUG_LOGS) console.log("[POS Agent] SECURITY: Token being generated for user_id:", userId);
 
     // Generate unique token
     const token = generateSecureToken();
-    console.log("[POS Agent] generate-token - Generated token:", token);
+    if (DEBUG_LOGS) console.log("[POS Agent] generate-token - Generated token:", token);
 
     // Set expiration to 30 days from now
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
     // Insert token without employee_id (employees select themselves on login)
-    console.log("[POS Agent] generate-token - Inserting token into database...");
+    if (DEBUG_LOGS) console.log("[POS Agent] generate-token - Inserting token into database...");
     const result = await db.prepare(
       `INSERT INTO pos_agent_tokens (id, token, user_id, employee_id, is_active, expires_at, metadata)
        VALUES (?, ?, ?, NULL, 1, ?, NULL)
        RETURNING token`
     ).get(randomUUID(), token, userId, expiresAt);
 
-    console.log("[POS Agent] generate-token - Insert successful, result:", result);
+    if (DEBUG_LOGS) console.log("[POS Agent] generate-token - Insert successful, result:", result);
 
     res.json({
       success: true,
@@ -338,7 +340,7 @@ router.post("/session", async (req, res) => {
       token?: string;
       employee_id?: string;
     };
-    console.log("[POS Agent] /session request:", { token: token?.substring(0, 20), employee_id });
+    if (DEBUG_LOGS) console.log("[POS Agent] /session request:", { token: token?.substring(0, 20), employee_id });
 
     if (!token || !employee_id) {
       res.status(400).json({ error: "Token and employee_id are required" });
@@ -352,7 +354,7 @@ router.post("/session", async (req, res) => {
        WHERE token = ? AND is_active = 1`
     ).get(token);
 
-    console.log("[POS Agent] Token data:", tokenData);
+    if (DEBUG_LOGS) console.log("[POS Agent] Token data:", tokenData);
 
     if (!tokenData) {
       res.status(404).json({ error: "Invalid or inactive token" });
@@ -380,8 +382,8 @@ router.post("/session", async (req, res) => {
        WHERE employee_id = ? AND user_id = ?`
     ).get(employee_id, (tokenData as any).user_id);
 
-    console.log("[POS Agent] SECURITY: Employee lookup for employee_id:", employee_id, "user_id:", (tokenData as any).user_id);
-    console.log("[POS Agent] SECURITY: Employee found:", employee);
+    if (DEBUG_LOGS) console.log("[POS Agent] SECURITY: Employee lookup for employee_id:", employee_id, "user_id:", (tokenData as any).user_id);
+    if (DEBUG_LOGS) console.log("[POS Agent] SECURITY: Employee found:", employee);
 
     if (!employee) {
       console.error("[POS Agent] SECURITY: Employee not found or doesn't belong to token owner");
@@ -484,7 +486,7 @@ router.post("/sales", async (req, res) => {
           ).run(product.weight_grams, line.product_id);
         }
 
-        console.log("[POS Agent] Stock updated (grams) for product:", line.product_id, "new stock deducted:", line.quantity_grams);
+        if (DEBUG_LOGS) console.log("[POS Agent] Stock updated (grams) for product:", line.product_id, "new stock deducted:", line.quantity_grams);
       } else {
         // Selling by pieces
         await db.prepare(
@@ -493,11 +495,11 @@ router.post("/sales", async (req, res) => {
            WHERE id = ? AND user_id = ?`
         ).run(line.quantity, line.product_id, (tokenData as any).user_id);
 
-        console.log("[POS Agent] Stock updated (pieces) for product:", line.product_id, "new stock deducted:", line.quantity);
+        if (DEBUG_LOGS) console.log("[POS Agent] Stock updated (pieces) for product:", line.product_id, "new stock deducted:", line.quantity);
       }
 
       // Emit SSE event for realtime sync to inventory dashboard
-      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
+      if (DEBUG_LOGS) console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
 
       // Invalidate cache for this user (POS sales update inventory)
@@ -770,7 +772,7 @@ router.get("/standalone-employees", async (req, res) => {
        WHERE token = ? AND is_active = 1`
     ).get(token);
 
-    console.log("[POS Agent] SECURITY DEBUG: Token validation result:", {
+    if (DEBUG_LOGS) console.log("[POS Agent] SECURITY DEBUG: Token validation result:", {
       token: token?.substring(0, 20),
       tokenData: tokenData ? {
         id: (tokenData as any).id,
@@ -792,7 +794,7 @@ router.get("/standalone-employees", async (req, res) => {
     }
 
     const userIdToUse = (tokenData as any).user_id;
-    console.log("[POS Agent] SECURITY DEBUG: Using user_id for employee query:", userIdToUse);
+    if (DEBUG_LOGS) console.log("[POS Agent] SECURITY DEBUG: Using user_id for employee query:", userIdToUse);
 
     // SECURITY: Load only TL workers belonging to the token's user_id
     // This prevents users from accessing other accounts' employees
@@ -803,9 +805,9 @@ router.get("/standalone-employees", async (req, res) => {
        ORDER BY full_name ASC`
     ).all(userIdToUse);
 
-    console.log("[POS Agent] SECURITY: Loaded employees for user_id:", userIdToUse, "Count:", employees.length);
+    if (DEBUG_LOGS) console.log("[POS Agent] SECURITY: Loaded employees for user_id:", userIdToUse, "Count:", employees.length);
     if (employees.length > 0) {
-      console.log("[POS Agent] SECURITY: First employee user_id:", (employees[0] as any).user_id);
+      if (DEBUG_LOGS) console.log("[POS Agent] SECURITY: First employee user_id:", (employees[0] as any).user_id);
     }
 
     res.json({ success: true, employees: employees || [] });
@@ -824,7 +826,7 @@ router.get("/standalone-sales", async (req, res) => {
 
   try {
     const { token, employee_id } = req.query as { token?: string; employee_id?: string };
-    console.log("[POS Agent] /standalone-sales request:", { token: token?.substring(0, 20), employee_id });
+    if (DEBUG_LOGS) console.log("[POS Agent] /standalone-sales request:", { token: token?.substring(0, 20), employee_id });
 
     if (!token || !employee_id) {
       res.status(400).json({ error: "Token and employee_id are required" });
@@ -838,7 +840,7 @@ router.get("/standalone-sales", async (req, res) => {
        WHERE token = ? AND is_active = 1`
     ).get(token);
 
-    console.log("[POS Agent] Token data:", tokenData);
+    if (DEBUG_LOGS) console.log("[POS Agent] Token data:", tokenData);
 
     if (!tokenData) {
       res.status(404).json({ error: "Invalid or inactive token" });
@@ -852,7 +854,7 @@ router.get("/standalone-sales", async (req, res) => {
        ORDER BY sale_date DESC`
     ).all(employee_id);
 
-    console.log("[POS Agent] Sales found:", sales);
+    if (DEBUG_LOGS) console.log("[POS Agent] Sales found:", sales);
 
     // Get all lines for these sales in a single query
     const saleIds = sales.map((s: any) => s.id);
@@ -864,7 +866,7 @@ router.get("/standalone-sales", async (req, res) => {
       ).all(...saleIds);
     }
 
-    console.log("[POS Agent] Lines found:", lines);
+    if (DEBUG_LOGS) console.log("[POS Agent] Lines found:", lines);
 
     // Group lines by sale_id
     const linesBySaleId = lines.reduce((acc: any, line: any) => {
@@ -881,7 +883,7 @@ router.get("/standalone-sales", async (req, res) => {
       lines: linesBySaleId[sale.id] || []
     }));
 
-    console.log("[POS Agent] Sales with lines:", salesWithLines);
+    if (DEBUG_LOGS) console.log("[POS Agent] Sales with lines:", salesWithLines);
     res.json({ success: true, sales: salesWithLines });
   } catch (error) {
     console.error("[POS Agent] Error fetching standalone sales:", error);
@@ -912,7 +914,7 @@ router.post("/standalone-sales", async (req, res) => {
       tpe_transaction_id?: string;
     };
 
-    console.log("[POS Agent] Creating standalone sale with lines:", lines);
+    if (DEBUG_LOGS) console.log("[POS Agent] Creating standalone sale with lines:", lines);
 
     if (!token || !employee_id || !lines || lines.length === 0) {
       res.status(400).json({ error: "Missing required fields" });
@@ -970,7 +972,7 @@ router.post("/standalone-sales", async (req, res) => {
           ).run(product.weight_grams, line.product_id);
         }
 
-        console.log("[POS Agent] Stock updated (grams) for product:", line.product_id, "new stock deducted:", line.quantity_grams);
+        if (DEBUG_LOGS) console.log("[POS Agent] Stock updated (grams) for product:", line.product_id, "new stock deducted:", line.quantity_grams);
       } else {
         // Selling by pieces
         await db.prepare(
@@ -979,11 +981,11 @@ router.post("/standalone-sales", async (req, res) => {
            WHERE id = ? AND user_id = ?`
         ).run(line.quantity, line.product_id, (tokenData as any).user_id);
 
-        console.log("[POS Agent] Stock updated (pieces) for product:", line.product_id, "new stock deducted:", line.quantity);
+        if (DEBUG_LOGS) console.log("[POS Agent] Stock updated (pieces) for product:", line.product_id, "new stock deducted:", line.quantity);
       }
 
       // Emit SSE event for realtime sync to inventory dashboard
-      console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
+      if (DEBUG_LOGS) console.log("[POS Agent] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
 
       // Invalidate cache for this user (POS sales update inventory)
@@ -1208,7 +1210,7 @@ router.delete("/standalone-sales/bulk-delete", async (req, res) => {
       sale_ids?: string[];
     };
 
-    console.log("[POS Agent] Bulk delete sales request:", { token, employee_id, sale_ids });
+    if (DEBUG_LOGS) console.log("[POS Agent] Bulk delete sales request:", { token, employee_id, sale_ids });
 
     if (!token || !employee_id || !sale_ids || sale_ids.length === 0) {
       res.status(400).json({ error: "Token, employee_id, and sale_ids are required" });
@@ -1244,7 +1246,7 @@ router.delete("/standalone-sales/bulk-delete", async (req, res) => {
       `DELETE FROM pos_agent_sales WHERE id IN (${placeholders}) AND employee_id = ?`
     ).run(...sale_ids, employee_id);
 
-    console.log("[POS Agent] Bulk delete sales result:", { changes: result.changes });
+    if (DEBUG_LOGS) console.log("[POS Agent] Bulk delete sales result:", { changes: result.changes });
 
     res.json({ success: true, message: `Deleted ${result.changes} sales successfully` });
   } catch (error) {
@@ -1352,7 +1354,7 @@ router.post("/rfid-detect", async (req, res) => {
        AND stock_pieces > 0`
     ).all(userId, ...codes, ...codes);
 
-    console.log("[POS Agent] RFID detection - matched products:", products.length, "of", codes.length);
+    if (DEBUG_LOGS) console.log("[POS Agent] RFID detection - matched products:", products.length, "of", codes.length);
 
     res.json({
       success: true,
@@ -1381,9 +1383,9 @@ router.post("/upload-file", async (req, res) => {
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   try {
-    console.log("[POS Agent] Upload file request received");
-    console.log("[POS Agent] Headers:", JSON.stringify(req.headers, null, 2));
-    console.log("[POS Agent] Body keys:", Object.keys(req.body));
+    if (DEBUG_LOGS) console.log("[POS Agent] Upload file request received");
+    if (DEBUG_LOGS) console.log("[POS Agent] Headers:", JSON.stringify(req.headers, null, 2));
+    if (DEBUG_LOGS) console.log("[POS Agent] Body keys:", Object.keys(req.body));
 
     // Get token from Authorization header OR body
     const authHeader = req.headers.authorization;
@@ -1397,7 +1399,7 @@ router.post("/upload-file", async (req, res) => {
       file_path?: string;
     };
 
-    console.log("[POS Agent] Upload file request START:", { 
+    if (DEBUG_LOGS) console.log("[POS Agent] Upload file request START:", { 
       hasToken: !!token, 
       tokenPrefix: token?.substring(0, 15), 
       hasFileData: !!file_data, 
@@ -1424,7 +1426,7 @@ router.post("/upload-file", async (req, res) => {
       return;
     }
 
-    console.log("[POS Agent] Token validated:", { user_id: tokenData.user_id, is_active: tokenData.is_active });
+    if (DEBUG_LOGS) console.log("[POS Agent] Token validated:", { user_id: tokenData.user_id, is_active: tokenData.is_active });
 
     // Check if token is expired
     if (tokenData.expires_at && typeof tokenData.expires_at === 'string' && new Date(tokenData.expires_at) < new Date()) {
@@ -1435,13 +1437,13 @@ router.post("/upload-file", async (req, res) => {
 
     // Convert base64 to buffer
     const buffer = Buffer.from(file_data, 'base64');
-    console.log("[POS Agent] Buffer created, size:", buffer.length);
+    if (DEBUG_LOGS) console.log("[POS Agent] Buffer created, size:", buffer.length);
 
     // Upload to Cloudinary
     const { uploadToCloudinary } = await import('./cloudinaryService.js');
-    console.log("[POS Agent] Uploading to Cloudinary:", file_path);
+    if (DEBUG_LOGS) console.log("[POS Agent] Uploading to Cloudinary:", file_path);
     const publicUrl = await uploadToCloudinary(buffer, 'pos-agent', file_name, file_type || 'application/octet-stream');
-    console.log("[POS Agent] Upload SUCCESS, URL:", publicUrl);
+    if (DEBUG_LOGS) console.log("[POS Agent] Upload SUCCESS, URL:", publicUrl);
 
     res.json({
       success: true,
@@ -1522,10 +1524,10 @@ router.post("/standalone-returns", async (req, res) => {
       ).run(line.quantity, line.product_id, (tokenData as any).user_id);
 
       // Emit SSE event for realtime sync to inventory dashboard
-      console.log("[POS Agent Return] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productId: line.product_id, quantity: line.quantity });
+      if (DEBUG_LOGS) console.log("[POS Agent Return] Emitting SSE event for inventory update:", { userId: (tokenData as any).user_id, productId: line.product_id, quantity: line.quantity });
       emitDatabaseChange("UPDATE", "inventory_products", { userId: (tokenData as any).user_id, productIds: [line.product_id] });
 
-      console.log("[POS Agent] Return stock update result:", { productId: line.product_id, quantity: line.quantity, changes: updateResult.changes });
+      if (DEBUG_LOGS) console.log("[POS Agent] Return stock update result:", { productId: line.product_id, quantity: line.quantity, changes: updateResult.changes });
       
       // Sync to Supabase for real-time updates
       await updateSupabaseStock(line.product_id, line.quantity, (tokenData as any).user_id);
@@ -1595,7 +1597,7 @@ router.put("/standalone-products/:id", async (req, res) => {
     const { id } = req.params;
     const { name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url } = req.body;
 
-    console.log("[POS Agent] Update product request:", { id, name, sku, unit_price, stock_pieces, hasImage: !!image_url, imageLength: image_url?.length });
+    if (DEBUG_LOGS) console.log("[POS Agent] Update product request:", { id, name, sku, unit_price, stock_pieces, hasImage: !!image_url, imageLength: image_url?.length });
 
     if (!token) {
       res.status(401).json({ error: "Token required" });
@@ -1613,7 +1615,7 @@ router.put("/standalone-products/:id", async (req, res) => {
     }
 
     const userId = (tokenData as { user_id: string }).user_id;
-    console.log("[POS Agent] Update product - userId:", userId);
+    if (DEBUG_LOGS) console.log("[POS Agent] Update product - userId:", userId);
 
     // Check if product exists and belongs to user
     const existing = await db.prepare(
@@ -1651,7 +1653,7 @@ router.put("/standalone-products/:id", async (req, res) => {
        WHERE id = ? AND user_id = ?`
     ).run(name, sku, unit_price, stock_pieces, unit_kind, pieces_per_carton, image_url || null, id, userId);
 
-    console.log("[POS Agent] Update product result:", { changes: result.changes });
+    if (DEBUG_LOGS) console.log("[POS Agent] Update product result:", { changes: result.changes });
     res.json({ success: true, message: "Product updated successfully" });
   } catch (error) {
     console.error("[POS Agent] Error updating product:", error);
@@ -2090,7 +2092,7 @@ router.delete("/expenses/bulk-delete", async (req, res) => {
       expense_ids?: string[];
     };
 
-    console.log("[POS Agent] Bulk delete request:", { token, employee_id, expense_ids });
+    if (DEBUG_LOGS) console.log("[POS Agent] Bulk delete request:", { token, employee_id, expense_ids });
 
     if (!token) {
       res.status(400).json({ error: "Token is required" });
@@ -2126,7 +2128,7 @@ router.delete("/expenses/bulk-delete", async (req, res) => {
        WHERE id IN (${placeholders}) AND user_id = ? ${employee_id ? 'AND employee_id = ?' : ''}`
     ).run(...params);
 
-    console.log("[POS Agent] Bulk delete result:", { changes: result.changes });
+    if (DEBUG_LOGS) console.log("[POS Agent] Bulk delete result:", { changes: result.changes });
 
     res.json({
       success: true,

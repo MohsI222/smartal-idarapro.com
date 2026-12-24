@@ -757,14 +757,14 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
 
       // Fetch from database with specific columns only, include external URLs but filter Base64
       const products = await db.prepare(`
-        SELECT id, store_id, title, sku, price, original_price, category, 
+        SELECT id, store_id, title, sku, price, original_price, category,
                CASE WHEN image_url LIKE 'data:%' THEN NULL ELSE image_url END AS image_url,
                CASE WHEN video_url LIKE 'data:%' THEN NULL ELSE video_url END AS video_url,
                stock_quantity, low_stock_threshold, in_stock, sort_order
-        FROM delivery_hub_products 
-        WHERE store_id = ? 
+        FROM delivery_hub_products
+        WHERE store_id = ?
         ORDER BY sort_order ASC
-        LIMIT 100
+        LIMIT 20
       `).all(storeId);
 
       // Cache the result
@@ -1189,6 +1189,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       WHERE o.store_id = ?
       GROUP BY o.id
       ORDER BY o.created_at DESC
+      LIMIT 50
     `).all(storeId);
 
     res.json({ orders: orders || [] });
@@ -1238,6 +1239,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         WHERE o.store_id = ?
         GROUP BY o.id
         ORDER BY o.created_at DESC
+        LIMIT 50
       `).all(storeId);
 
       res.json({ orders: orders || [] });
