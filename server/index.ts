@@ -5818,6 +5818,7 @@ app.get("/api/inventory/products", authMiddleware, async (req, res) => {
     }
     
     // Fetch from database with specific columns only (not SELECT *)
+    const { limit = 100, offset = 0 } = req.query;
     const rows = await db.prepare(`
       SELECT DISTINCT ON (id) 
         id, user_id, name, sku, unit_price, stock_pieces, unit_kind, 
@@ -5826,8 +5827,8 @@ app.get("/api/inventory/products", authMiddleware, async (req, res) => {
       FROM inventory_products
       WHERE user_id = ?
       ORDER BY id, updated_at DESC
-      LIMIT 100
-    `).all(userId);
+      LIMIT ? OFFSET ?
+    `).all(userId, Number(limit), Number(offset));
     
     console.log("[api/inventory/products GET] Returning", rows.length, "products for user:", userId);
     

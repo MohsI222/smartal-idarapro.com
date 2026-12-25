@@ -427,6 +427,7 @@ export function CatalogTab({
                       src={product.image_url ?? undefined}
                       alt={product.title}
                       className="h-32 w-full object-cover"
+                      loading="lazy"
                     />
                   )}
                   <div className="p-3 space-y-1">

@@ -802,7 +802,8 @@ router.get("/standalone-employees", async (req, res) => {
       `SELECT id, employee_id as employee_id, full_name as name, role_title as role, department, user_id
        FROM tl_workers
        WHERE user_id = ?
-       ORDER BY full_name ASC`
+       ORDER BY full_name ASC
+       LIMIT 50`
     ).all(userIdToUse);
 
     if (DEBUG_LOGS) console.log("[POS Agent] SECURITY: Loaded employees for user_id:", userIdToUse, "Count:", employees.length);

@@ -344,7 +344,7 @@ export function StoreFront() {
                     )}
                   </div>
                 ) : (
-                  <img src={product.image_url ?? undefined} alt={product.title} className="h-32 w-full object-cover sm:h-36" />
+                  <img src={product.image_url ?? undefined} alt={product.title} className="h-32 w-full object-cover sm:h-36" loading="lazy" />
                 )}
                 {product.original_price != null && product.original_price > product.price && (
                   <span className="absolute right-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold">

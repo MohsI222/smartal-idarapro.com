@@ -3400,6 +3400,7 @@ export function PosAgentApp() {
                                   src={product.image_url}
                                   alt={product.name}
                                   className="w-full h-full object-cover"
+                                  loading="lazy"
                                 />
                               </div>
                             ) : (
@@ -4400,6 +4401,7 @@ export function PosAgentApp() {
                       src={productFormData.image_url}
                       alt="Product preview"
                       className="w-full h-full object-cover"
+                      loading="lazy"
                     />
                   </div>
                 )}

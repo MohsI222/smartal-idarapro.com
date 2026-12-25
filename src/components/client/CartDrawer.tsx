@@ -39,7 +39,7 @@ export function CartDrawer({
           <div className="space-y-3 max-h-[50vh] overflow-y-auto">
             {entries.map(({ product, quantity }) => (
               <div key={product.id} className="flex items-center gap-3 rounded-xl border border-slate-800 p-2">
-                <img src={product.image_url ?? undefined} alt={product.title} className="h-14 w-14 rounded-lg object-cover" />
+                <img src={product.image_url ?? undefined} alt={product.title} className="h-14 w-14 rounded-lg object-cover" loading="lazy" />
                 <div className="flex-1 min-w-0">
                   <p className="truncate font-semibold text-white">{product.title}</p>
                   <p className="text-sm text-orange-400">{product.price} DH</p>
