@@ -63,7 +63,9 @@ export function OrderStatus() {
         if (!cancelled) setLoading(false);
       });
 
-    const unsubOrder = pollOrder(orderId, (o) => setOrder((prev) => (prev ? { ...prev, ...o } : prev)));
+    // Polling fallback only for active orders (pending, preparing, delivering)
+    // Stops automatically when order is completed or cancelled
+    const unsubOrder = pollOrder(orderId, (o) => setOrder((prev) => (prev ? { ...prev, ...o } : prev)), 15000);
     const unsubMsgs = pollOrderMessages(orderId, (m) =>
       setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]))
     );
@@ -74,6 +76,19 @@ export function OrderStatus() {
       unsubMsgs();
     };
   }, [orderId]);
+
+  // Refresh on visibility change (when user returns to tab)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden && order && orderId) {
+        fetchOrderById(orderId).then((o) => {
+          if (o) setOrder((prev) => (prev ? { ...prev, ...o } : prev));
+        }).catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [order, orderId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });

@@ -314,23 +314,43 @@ export function pollStoreOrders(
   return () => clearInterval(interval);
 }
 
-export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 300000): () => void {
+export function pollOrder(orderId: string, onUpdate: (order: Order) => void, intervalMs: number = 15000): () => void {
   console.warn("[pollOrder] DEPRECATED - Use SSE (useServerEvents) instead");
   let lastStatus: string | null = null;
+  let intervalId: NodeJS.Timeout | null = null;
 
-  const interval = setInterval(async () => {
+  const poll = async () => {
     try {
       const order = await fetchOrderById(orderId);
-      if (order && lastStatus !== null && order.status !== lastStatus) {
-        onUpdate(order);
+      if (order) {
+        // Check if order is completed or cancelled - stop polling
+        if (order.status === "completed" || order.status === "cancelled") {
+          if (intervalId) {
+            clearInterval(intervalId);
+            intervalId = null;
+          }
+          return;
+        }
+        
+        if (lastStatus !== null && order.status !== lastStatus) {
+          onUpdate(order);
+        }
+        lastStatus = order.status;
       }
-      if (order) lastStatus = order.status;
     } catch (error) {
       console.error("[pollOrder] Error:", error);
     }
-  }, intervalMs);
+  };
 
-  return () => clearInterval(interval);
+  // Initial poll
+  void poll();
+
+  // Set up interval
+  intervalId = setInterval(poll, intervalMs);
+
+  return () => {
+    if (intervalId) clearInterval(intervalId);
+  };
 }
 
 export function pollOrderMessages(orderId: string, onInsert: (message: OrderMessage) => void, intervalMs: number = 300000): () => void {

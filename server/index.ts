@@ -4043,7 +4043,7 @@ app.get("/api/acc/reports", authMiddleware, async (req, res) => {
     res.status(403).json({ error: "القسم غير مفعّل" });
     return;
   }
-  const rows = await db.prepare("SELECT id, user_id, title, period, status, created_at FROM accountant_reports WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
+  const rows = await db.prepare("SELECT id, user_id, title, period, amount, notes, entry_type, status, created_at FROM accountant_reports WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
   res.json({ reports: rows });
 });
 
@@ -4053,19 +4053,24 @@ app.post("/api/acc/reports", authMiddleware, async (req, res) => {
     res.status(403).json({ error: "القسم غير مفعّل" });
     return;
   }
-  const b = req.body as {
-    title: string;
-    period: string;
-    amount?: number;
-    notes?: string;
-    entry_type?: string;
-  };
-  const id = randomUUID();
-  const flow = b.entry_type === "income" ? "income" : "expense";
-  await db.prepare(
-    `INSERT INTO accountant_reports (id, user_id, title, period, amount, notes, entry_type) VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, userId, b.title, b.period, b.amount ?? null, b.notes ?? null, flow);
-  res.json({ id });
+  try {
+    const b = req.body as {
+      title: string;
+      period: string;
+      amount?: number;
+      notes?: string;
+      entry_type?: string;
+    };
+    const id = randomUUID();
+    const flow = b.entry_type === "income" ? "income" : "expense";
+    await db.prepare(
+      `INSERT INTO accountant_reports (id, user_id, title, period, amount, notes, entry_type) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, userId, b.title, b.period, b.amount ?? null, b.notes ?? null, flow);
+    res.json({ id });
+  } catch (error) {
+    console.error("[Acc] Error creating report:", error);
+    res.status(500).json({ error: "فشل إنشاء التقرير" });
+  }
 });
 
 app.patch("/api/acc/reports/:id", authMiddleware, async (req, res) => {
