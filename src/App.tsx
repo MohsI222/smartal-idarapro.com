@@ -18,6 +18,7 @@ import { AuthCallback } from "@/pages/AuthCallback";
 import { DashboardHome } from "@/pages/DashboardHome";
 import { SignContractPage } from "@/pages/SignContract";
 import { useGlobalKeyboardNavigation } from "./hooks/NavigationItem";
+import { useAuth } from "@/context/AuthContext";
 
 const Pay = lazy(() => import("@/pages/Pay").then((m) => ({ default: m.Pay })));
 const SuperAdminDashboard = lazy(() =>
@@ -108,6 +109,15 @@ const AutoRealEstateModule = lazy(() =>
 const DeliveryHubModule = lazy(() =>
   import("@/pages/modules/DeliveryHubModule").then((m) => ({ default: m.DeliveryHubModule }))
 );
+
+function VisaModuleWrapper() {
+  const { approvedModules, isAdmin } = useAuth();
+  const visaUnlocked = isAdmin || approvedModules.includes("visa");
+  if (!visaUnlocked) {
+    return <Navigate to="/app" replace />;
+  }
+  return <VisaRadarModule />;
+}
 const InventoryModule = lazy(() =>
   import("@/pages/modules/InventoryModule").then((m) => ({ default: m.InventoryModule }))
 );
@@ -276,7 +286,7 @@ function AppRoutes() {
         <Route path="education/exams" element={<Navigate to="/app/edu?tab=exams" replace />} />
         <Route path="reminders" element={<Reminders />} />
         <Route path="devices" element={<DevicesSettings />} />
-        <Route path="visa" element={<VisaRadarModule />} />
+        <Route path="visa" element={<VisaModuleWrapper />} />
         <Route path="inventory" element={<InventoryPosModule />} />
         <Route path="app/inventory" element={<InventoryPosModule />} />
         <Route path="company" element={<CompanySetupModule />} />

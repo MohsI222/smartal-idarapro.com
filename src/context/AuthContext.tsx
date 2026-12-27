@@ -525,10 +525,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const base = [...TRIAL_MODULE_IDS];
       return visaAdminOk ? [...base, "visa"] : base;
     }
-    // Regular users get all modules except visa (no subscription required) + delivery_hub
+    // Regular users without approved subscription only get free modules (delivery_hub, chat)
     if (!isApproved || !subscription?.modules) {
-      const allWithoutVisa = ALL_SAAS_MODULE_IDS.filter(m => m !== "visa");
-      const base = [...new Set([...allWithoutVisa, ...alwaysInclude])];
+      const base = [...alwaysInclude];
       return visaAdminOk ? [...base, "visa"] : base;
     }
     try {

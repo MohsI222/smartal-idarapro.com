@@ -4043,7 +4043,7 @@ app.get("/api/acc/reports", authMiddleware, async (req, res) => {
     res.status(403).json({ error: "القسم غير مفعّل" });
     return;
   }
-  const rows = await db.prepare("SELECT id, user_id, title, period, amount, notes, entry_type, status, created_at FROM accountant_reports WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
+  const rows = await db.prepare("SELECT id, user_id, title, period, amount, notes, entry_type, created_at FROM accountant_reports WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?").all(userId, Number(limit), Number(offset));
   res.json({ reports: rows });
 });
 
