@@ -4100,6 +4100,31 @@ app.patch("/api/acc/reports/:id", authMiddleware, async (req, res) => {
   res.json({ ok: true });
 });
 
+app.delete("/api/acc/reports/:id", authMiddleware, async (req, res) => {
+  const userId = (req as express.Request & { userId: string }).userId;
+  const id = paramString(req.params.id);
+  const r = await db.prepare("DELETE FROM accountant_reports WHERE id = ? AND user_id = ?").run(id, userId);
+  if (r.changes === 0) {
+    res.status(404).json({ error: "غير موجود" });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.delete("/api/acc/reports/bulk-delete", authMiddleware, async (req, res) => {
+  const userId = (req as express.Request & { userId: string }).userId;
+  const b = req.body as { ids: string[] };
+  if (!Array.isArray(b.ids) || b.ids.length === 0) {
+    res.status(400).json({ error: "Invalid request" });
+    return;
+  }
+  const placeholders = b.ids.map(() => "?").join(",");
+  const r = await db.prepare(
+    `DELETE FROM accountant_reports WHERE id IN (${placeholders}) AND user_id = ?`
+  ).run(...b.ids, userId);
+  res.json({ ok: true, deleted: r.changes });
+});
+
 app.get("/api/reminders", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
   const rows = await db.prepare("SELECT * FROM reminders WHERE user_id = ?").all(userId);
@@ -4119,6 +4144,31 @@ app.post("/api/reminders", authMiddleware, async (req, res) => {
     `INSERT INTO reminders (id, user_id, channel, target, message, due_at) VALUES (?, ?, ?, ?, ?, ?)`
   ).run(id, userId, b.channel, b.target, b.message, b.due_at);
   res.json({ id, note: "في الإنتاج: ربط Twilio / SendGrid / WhatsApp Business API" });
+});
+
+app.delete("/api/reminders/:id", authMiddleware, async (req, res) => {
+  const userId = (req as express.Request & { userId: string }).userId;
+  const id = paramString(req.params.id);
+  const r = await db.prepare("DELETE FROM reminders WHERE id = ? AND user_id = ?").run(id, userId);
+  if (r.changes === 0) {
+    res.status(404).json({ error: "غير موجود" });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+app.delete("/api/reminders/bulk-delete", authMiddleware, async (req, res) => {
+  const userId = (req as express.Request & { userId: string }).userId;
+  const b = req.body as { ids: string[] };
+  if (!Array.isArray(b.ids) || b.ids.length === 0) {
+    res.status(400).json({ error: "Invalid request" });
+    return;
+  }
+  const placeholders = b.ids.map(() => "?").join(",");
+  const r = await db.prepare(
+    `DELETE FROM reminders WHERE id IN (${placeholders}) AND user_id = ?`
+  ).run(...b.ids, userId);
+  res.json({ ok: true, deleted: r.changes });
 });
 
 function mockAiText(
