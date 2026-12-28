@@ -81,6 +81,7 @@ export function OrderStatus() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (!document.hidden && order && orderId) {
+        console.log('[OrderStatus] Tab visible, refreshing order...');
         fetchOrderById(orderId).then((o) => {
           if (o) setOrder((prev) => (prev ? { ...prev, ...o } : prev));
         }).catch(() => {});

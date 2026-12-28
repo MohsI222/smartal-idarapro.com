@@ -9,6 +9,37 @@ import type { Order, OrderItem, OrderMessage, OrderStatus, Product, Store, Stock
 
 export class DeliveryHubError extends Error {}
 
+// Simple in-memory cache for public data (stores, products)
+// Reduces Supabase/PostgREST egress for frequently accessed public data
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const cache = new Map<string, { data: any; timestamp: number }>();
+
+function getFromCache<T>(key: string): T | null {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  const now = Date.now();
+  if (now - entry.timestamp > CACHE_TTL_MS) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.data as T;
+}
+
+function setCache<T>(key: string, data: T): void {
+  cache.set(key, { data, timestamp: Date.now() });
+}
+
+function invalidateCache(pattern: string): void {
+  for (const key of cache.keys()) {
+    if (key.includes(pattern)) {
+      cache.delete(key);
+    }
+  }
+}
+
+// Export cache invalidation for use in other modules
+export { invalidateCache as invalidateDeliveryHubCache };
+
 function slugify(input: string): string {
   const base = input
     .trim()
@@ -46,11 +77,20 @@ export async function ensureStoreForUser(token: string): Promise<Store> {
 }
 
 export async function fetchStoreBySlug(slug: string): Promise<Store | null> {
+  const cacheKey = `store:${slug}`;
+  const cached = getFromCache<Store>(cacheKey);
+  if (cached) {
+    console.log('[Cache] Hit for store:', slug);
+    return cached;
+  }
+
   try {
     const res = await fetch(`/api/delivery-hub/stores/public/${slug}`);
     if (!res.ok) throw new DeliveryHubError("فشل في تحميل المتجر");
     const data = await res.json();
-    return data.store as Store;
+    const store = data.store as Store;
+    setCache(cacheKey, store);
+    return store;
   } catch (e) {
     throw new DeliveryHubError(e instanceof Error ? e.message : "فشل في تحميل المتجر");
   }
@@ -63,6 +103,10 @@ export async function updateStore(token: string, patch: Partial<Store>): Promise
       token,
       body: JSON.stringify(patch),
     });
+    // Invalidate cache for this store
+    if (res.store.slug) {
+      invalidateCache(res.store.slug);
+    }
     return res.store;
   } catch (e) {
     throw new DeliveryHubError(e instanceof Error ? e.message : "تعذر تحديث بيانات المتجر");
@@ -88,11 +132,20 @@ export async function fetchProducts(storeId: string): Promise<Product[]> {
 }
 
 export async function fetchProductsBySlug(slug: string): Promise<Product[]> {
+  const cacheKey = `products:${slug}`;
+  const cached = getFromCache<Product[]>(cacheKey);
+  if (cached) {
+    console.log('[Cache] Hit for products:', slug);
+    return cached;
+  }
+
   try {
     const res = await fetch(`/api/delivery-hub/products/public/${slug}`);
     if (!res.ok) throw new DeliveryHubError("فشل في تحميل المنتجات");
     const data = await res.json();
-    return data.products as Product[];
+    const products = data.products as Product[];
+    setCache(cacheKey, products);
+    return products;
   } catch (e) {
     throw new DeliveryHubError(e instanceof Error ? e.message : "فشل في تحميل المنتجات");
   }

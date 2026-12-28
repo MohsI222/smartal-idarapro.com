@@ -8,6 +8,7 @@ interface ServerEventOptions {
   onDelete?: (payload: any) => void;
   table?: string;
   enabled?: boolean;
+  skipWhenHidden?: boolean; // Don't fire callbacks when tab is hidden
 }
 
 export function useServerEvents({
@@ -15,7 +16,8 @@ export function useServerEvents({
   onUpdate,
   onDelete,
   table,
-  enabled = true
+  enabled = true,
+  skipWhenHidden = true
 }: ServerEventOptions) {
   const { token } = useAuth();
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -54,6 +56,12 @@ export function useServerEvents({
           // Filter by table if specified
           if (table && data.table !== table) {
             console.log(`[SSE] Skipping event - table mismatch: data.table=${data.table}, expected=${table}`);
+            return;
+          }
+
+          // Skip callbacks when tab is hidden to reduce server load
+          if (skipWhenHidden && document.visibilityState === 'hidden') {
+            console.log('[SSE] Skipping event - tab is hidden');
             return;
           }
 
@@ -103,7 +111,7 @@ export function useServerEvents({
         eventSourceRef.current.close();
       }
     };
-  }, [token, table, enabled]); // Remove onInsert/onUpdate/onDelete from deps to prevent reconnection loops
+  }, [token, table, enabled, skipWhenHidden]); // Remove onInsert/onUpdate/onDelete from deps to prevent reconnection loops
 
   return {
     connected: eventSourceRef.current?.readyState === EventSource.OPEN,

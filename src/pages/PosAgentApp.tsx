@@ -388,6 +388,7 @@ export function PosAgentApp() {
   useServerEvents({
     table: 'inventory_products',
     enabled: !!sessionToken,
+    skipWhenHidden: true, // Don't refetch when tab is hidden
     onUpdate: debounce(() => {
       console.log('[PosAgentApp] SSE: Inventory updated, reloading products...');
       void loadProducts();

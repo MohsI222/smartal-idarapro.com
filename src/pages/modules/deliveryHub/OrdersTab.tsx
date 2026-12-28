@@ -126,10 +126,26 @@ export function OrdersTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId]);
 
+  // Refresh orders when tab becomes visible (reduce unnecessary fetches when hidden)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && storeId && token) {
+        console.log('[OrdersTab] Tab visible, refreshing orders...');
+        fetchOrders(storeId, token)
+          .then((rows) => onOrdersChange(rows))
+          .catch((err) => toast.error(err instanceof Error ? err.message : "تعذر تحديث الطلبات"));
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [storeId, token]);
+
   // Realtime sync for delivery hub orders using SSE (replaces polling and Supabase Realtime)
   useServerEvents({
     table: 'delivery_hub_orders',
     enabled: !!storeId && !!token,
+    skipWhenHidden: true, // Don't refetch when tab is hidden
     onUpdate: () => {
       console.log('[SSE] Delivery order updated, refreshing...');
       fetchOrders(storeId, token || undefined)
