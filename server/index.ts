@@ -8155,7 +8155,14 @@ app.get("/health", (_req, res) => {
 // Run migrations on startup (for local and Render)
 (async () => {
   try {
-    await initDatabase();
+    // Only run schema init if explicitly enabled or on first run
+    const runSchemaInit = process.env.RUN_STARTUP_MIGRATIONS === 'true' || process.env.NODE_ENV === 'development';
+    
+    if (runSchemaInit) {
+      await initDatabase();
+    } else {
+      console.log("[Startup] Skipping schema init (set RUN_STARTUP_MIGRATIONS=true to enable)");
+    }
     
     // Only run migrations if explicitly enabled or on first run
     const runMigrations = process.env.RUN_STARTUP_MIGRATIONS === 'true' || process.env.NODE_ENV === 'development';
