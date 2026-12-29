@@ -85,14 +85,14 @@ export function useServerEvents({
       eventSource.onerror = (error) => {
         console.error('[SSE] Connection error:', error);
         eventSource.close();
-        
+
         // Exponential backoff: 1s, 2s, 4s, 8s, max 30s
         const attempts = reconnectAttemptsRef.current;
         const backoffMs = Math.min(1000 * Math.pow(2, attempts), 30000);
-        
+
         console.log(`[SSE] Reconnecting in ${backoffMs}ms (attempt ${attempts + 1})`);
         setReconnecting(true);
-        
+
         reconnectTimeoutRef.current = setTimeout(() => {
           reconnectAttemptsRef.current++;
           connect();
@@ -109,6 +109,7 @@ export function useServerEvents({
       }
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
+        eventSourceRef.current = null;
       }
     };
   }, [token, table, enabled, skipWhenHidden]); // Remove onInsert/onUpdate/onDelete from deps to prevent reconnection loops

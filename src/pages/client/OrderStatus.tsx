@@ -302,8 +302,9 @@ export function OrderStatus() {
           customerName={order.customer_name || ""}
           customerPhone={order.customer_phone || ""}
           orderId={order.id}
-          customerType={order.customer_type === "waiter" || order.customer_type === "orders.customer.waiter" ? "waiter" : "customer"}
-          phoneType={order.phone_type === "table" || order.phone_type === "orders.phone.table" ? "table" : "phone"}
+          customerType={order.customer_type === "waiter" ? "waiter" : "customer"}
+          phoneType={order.phone_type === "table" ? "table" : "phone"}
+          totalAmount={order.total_amount || 0}
         />
       )}
     </div>

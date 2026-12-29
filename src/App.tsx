@@ -18,7 +18,6 @@ import { AuthCallback } from "@/pages/AuthCallback";
 import { DashboardHome } from "@/pages/DashboardHome";
 import { SignContractPage } from "@/pages/SignContract";
 import { useGlobalKeyboardNavigation } from "./hooks/NavigationItem";
-import { useAuth } from "@/context/AuthContext";
 
 const Pay = lazy(() => import("@/pages/Pay").then((m) => ({ default: m.Pay })));
 const SuperAdminDashboard = lazy(() =>

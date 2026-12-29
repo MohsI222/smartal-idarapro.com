@@ -4127,7 +4127,7 @@ app.delete("/api/acc/reports/bulk-delete", authMiddleware, async (req, res) => {
 
 app.get("/api/reminders", authMiddleware, async (req, res) => {
   const userId = (req as express.Request & { userId: string }).userId;
-  const rows = await db.prepare("SELECT * FROM reminders WHERE user_id = ?").all(userId);
+  const rows = await db.prepare("SELECT id, user_id, channel, target, message, due_at, sent, created_at FROM reminders WHERE user_id = ?").all(userId);
   res.json({ reminders: rows });
 });
 

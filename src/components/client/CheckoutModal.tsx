@@ -229,6 +229,7 @@ export function CheckoutModal({
         orderId={orderId || ""}
         customerType={customerType}
         phoneType={phoneType}
+        totalAmount={total}
       />
     </>
   );

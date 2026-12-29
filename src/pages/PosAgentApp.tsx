@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { User, ShoppingCart, Clock, LogOut, Settings, BarChart3, Package, Search, Scan, Filter, X, Check, Home, Download, FileText, Camera, CameraOff, Trash2, Upload, CheckSquare, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -383,6 +383,10 @@ export function PosAgentApp() {
     };
   };
 
+  // Track last fetch time to prevent too frequent refetches
+  const lastFetchRef = useRef<number>(0);
+  const FETCH_THROTTLE_MS = 5000; // Minimum 5 seconds between automatic refetches
+
   // SSE for realtime inventory sync from Inventory Dashboard
   // Use SSE to sync inventory changes instead of polling
   useServerEvents({
@@ -390,17 +394,35 @@ export function PosAgentApp() {
     enabled: !!sessionToken,
     skipWhenHidden: true, // Don't refetch when tab is hidden
     onUpdate: debounce(() => {
+      const now = Date.now();
+      if (now - lastFetchRef.current < FETCH_THROTTLE_MS) {
+        console.log('[PosAgentApp] SSE: Skipping inventory reload (throttled)');
+        return;
+      }
       console.log('[PosAgentApp] SSE: Inventory updated, reloading products...');
+      lastFetchRef.current = now;
       void loadProducts();
-    }, 2000), // 2 second debounce
+    }, 5000), // Increased debounce to 5 seconds to reduce refetch frequency
     onInsert: debounce(() => {
+      const now = Date.now();
+      if (now - lastFetchRef.current < FETCH_THROTTLE_MS) {
+        console.log('[PosAgentApp] SSE: Skipping inventory reload (throttled)');
+        return;
+      }
       console.log('[PosAgentApp] SSE: Product inserted, reloading products...');
+      lastFetchRef.current = now;
       void loadProducts();
-    }, 2000),
+    }, 5000),
     onDelete: debounce(() => {
+      const now = Date.now();
+      if (now - lastFetchRef.current < FETCH_THROTTLE_MS) {
+        console.log('[PosAgentApp] SSE: Skipping inventory reload (throttled)');
+        return;
+      }
       console.log('[PosAgentApp] SSE: Product deleted, reloading products...');
+      lastFetchRef.current = now;
       void loadProducts();
-    }, 2000)
+    }, 5000)
   });
 
   const loadEmployees = async () => {

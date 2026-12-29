@@ -1327,6 +1327,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         notes?: string;
         lat?: number | null;
         lng?: number | null;
+        customer_type?: "customer" | "waiter";
+        phone_type?: "phone" | "table";
         items: { product_id: string | null; title: string; price: number; quantity: number }[];
       };
 
@@ -1358,9 +1360,9 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const orderId = randomUUID();
 
       await db.prepare(`
-        INSERT INTO public.delivery_hub_orders (id, store_id, customer_name, customer_phone, address, notes, lat, lng, total, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-      `).run(orderId, b.store_id, b.customer_name, b.customer_phone, b.address || null, b.notes || null, b.lat || null, b.lng || null, total);
+        INSERT INTO public.delivery_hub_orders (id, store_id, customer_name, customer_phone, address, notes, lat, lng, total, status, customer_type, phone_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+      `).run(orderId, b.store_id, b.customer_name, b.customer_phone, b.address || null, b.notes || null, b.lat || null, b.lng || null, total, b.customer_type || 'customer', b.phone_type || 'phone');
 
       for (const item of b.items) {
         const itemId = randomUUID();
@@ -1398,6 +1400,10 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
           o.id,
           o.store_id,
           s.slug as store_slug,
+          s.name as store_name,
+          s.phone as store_phone,
+          s.address as store_address,
+          s.logo_url as store_logo_url,
           o.customer_name,
           o.customer_phone,
           o.address,
@@ -1406,7 +1412,9 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
           o.lng,
           o.status,
           o.created_at,
-          CAST(o.total AS REAL) as total,
+          CAST(o.total AS REAL) as total_amount,
+          o.customer_type,
+          o.phone_type,
           json_agg(
             json_build_object(
               'id', oi.id,
@@ -1421,7 +1429,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
         LEFT JOIN delivery_hub_stores s ON o.store_id = s.id
         LEFT JOIN public.delivery_hub_order_items oi ON o.id = oi.order_id
         WHERE o.id = ?
-        GROUP BY o.id, s.slug
+        GROUP BY o.id, s.slug, s.name, s.phone, s.address, s.logo_url
       `).get(orderId);
       
       if (!order) {
@@ -1442,7 +1450,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const orderId = String(req.params.id);
       
       const messages = await db.prepare(`
-        SELECT * FROM public.delivery_hub_order_messages
+        SELECT id, order_id, sender, message, created_at
+        FROM public.delivery_hub_order_messages
         WHERE order_id = ?
         ORDER BY created_at ASC
       `).all(orderId);
@@ -1566,7 +1575,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const etag = cache.set(cacheKey, store, 60000); // 60 seconds TTL
       
       res.setHeader('ETag', etag);
-      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300, stale-if-error=86400');
       res.json({ store });
     } catch (error) {
       console.error("[delivery-hub/stores/public] Error:", error);
@@ -1627,7 +1636,7 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       const etag = cache.set(cacheKey, products, 60000); // 60 seconds TTL
       
       res.setHeader('ETag', etag);
-      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300, stale-if-error=86400');
       res.json({ products: products || [] });
     } catch (error) {
       console.error("[delivery-hub/products/public] Error:", error);

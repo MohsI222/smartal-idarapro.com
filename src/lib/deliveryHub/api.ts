@@ -373,11 +373,18 @@ export function pollOrder(orderId: string, onUpdate: (order: Order) => void, int
   let intervalId: NodeJS.Timeout | null = null;
 
   const poll = async () => {
+    // Skip polling when tab is hidden to reduce server load
+    if (document.visibilityState === 'hidden') {
+      console.log('[pollOrder] Skipping poll - tab is hidden');
+      return;
+    }
+
     try {
       const order = await fetchOrderById(orderId);
       if (order) {
-        // Check if order is completed or cancelled - stop polling
-        if (order.status === "completed" || order.status === "cancelled") {
+        // Check if order is completed, cancelled, or delivered - stop polling
+        if (order.status === "completed" || order.status === "cancelled" || order.status === "delivered") {
+          console.log('[pollOrder] Order reached final status, stopping polling:', order.status);
           if (intervalId) {
             clearInterval(intervalId);
             intervalId = null;

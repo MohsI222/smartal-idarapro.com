@@ -84,6 +84,7 @@ interface InvoiceModalProps {
   orderId: string;
   customerType?: "customer" | "waiter";
   phoneType?: "phone" | "table";
+  totalAmount?: number;
 }
 
 export function InvoiceModal({
@@ -96,9 +97,11 @@ export function InvoiceModal({
   orderId,
   customerType = "customer",
   phoneType = "phone",
+  totalAmount,
 }: InvoiceModalProps) {
   const { t } = useI18n();
-  const total = entries.reduce((sum, e) => {
+  // Use passed totalAmount if available, otherwise calculate from entries
+  const total = totalAmount !== undefined ? totalAmount : entries.reduce((sum, e) => {
     const price = parseFloat(String(e.product.price)) || 0;
     const qty = parseFloat(String(e.quantity)) || 0;
     return sum + (price * qty);
@@ -151,7 +154,7 @@ export function InvoiceModal({
                 />
               )}
               <div>
-                <h2 className="text-2xl font-bold text-purple-700">{store.name}</h2>
+                <h2 className="text-2xl font-bold text-purple-700">{store.name || t("invoice.title")}</h2>
                 <p className="text-sm text-gray-600" dir="ltr">{store.phone || "--"}</p>
                 <p className="text-sm text-gray-600">{store.address || ""}</p>
               </div>
@@ -166,34 +169,37 @@ export function InvoiceModal({
           <div className="bg-gradient-to-r from-purple-100 to-pink-100 rounded-lg p-4">
             <h3 className="font-bold text-purple-900 mb-2">{t("invoice.customerInfo")}</h3>
             <div className="grid grid-cols-2 gap-2 text-sm">
-              <div>
-                <span className="text-purple-800 font-medium">{t("invoice.name")}:</span>
-                <span className="font-semibold ml-2 text-gray-900">{customerName}</span>
-              </div>
-              <div>
-                <span className="text-purple-800 font-medium">{t("invoice.phone")}:</span>
-                <span className="font-semibold ml-2 text-gray-900" dir="ltr">{customerPhone}</span>
-              </div>
-              <div>
-                <span className="text-purple-800 font-medium">{t("invoice.type")}:</span>
-                <span className="font-semibold ml-2 text-gray-900">
-                  {(() => {
-                    if (customerType === 'waiter' || customerType === 'orders.customer.waiter') return t("invoice.waiter");
-                    if (customerType === 'customer' || customerType === 'orders.customer.customer') return t("invoice.customer");
-                    return customerType;
-                  })()}
-                </span>
-              </div>
-              <div>
-                <span className="text-purple-800 font-medium">{t("invoice.identifier")}:</span>
-                <span className="font-semibold ml-2 text-gray-900">
-                  {(() => {
-                    if (phoneType === 'table' || phoneType === 'orders.phone.table') return t("invoice.tableType");
-                    if (phoneType === 'phone' || phoneType === 'orders.phone.phone') return t("invoice.phoneType");
-                    return phoneType;
-                  })()}
-                </span>
-              </div>
+              {phoneType === 'table' ? (
+                // Dine-in / Table order - show only table info
+                <>
+                  <div className="col-span-2">
+                    <span className="text-purple-800 font-medium">{t("invoice.type")}:</span>
+                    <span className="font-semibold ml-2 text-gray-900">{t("orders.phone.table")}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-purple-800 font-medium">{t("invoice.tableType")}:</span>
+                    <span className="font-semibold ml-2 text-gray-900" dir="ltr">{customerPhone}</span>
+                  </div>
+                </>
+              ) : (
+                // Delivery / Takeaway / Phone order - show name and phone
+                <>
+                  <div>
+                    <span className="text-purple-800 font-medium">{t("invoice.name")}:</span>
+                    <span className="font-semibold ml-2 text-gray-900">{customerName}</span>
+                  </div>
+                  <div>
+                    <span className="text-purple-800 font-medium">{t("invoice.phone")}:</span>
+                    <span className="font-semibold ml-2 text-gray-900" dir="ltr">{customerPhone}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-purple-800 font-medium">{t("invoice.type")}:</span>
+                    <span className="font-semibold ml-2 text-gray-900">
+                      {customerType === 'waiter' ? t("invoice.waiter") : t("invoice.customer")}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -238,7 +244,7 @@ export function InvoiceModal({
           {/* Footer */}
           <div className="text-center text-sm text-gray-500 pt-4 border-t">
             <p>{t("invoice.thankYou")}</p>
-            <p className="mt-1">{store.name} - <span dir="ltr">{store.phone || "--"}</span></p>
+            <p className="mt-1">{store.name || t("invoice.title")} - <span dir="ltr">{store.phone || "--"}</span></p>
           </div>
         </div>
 
