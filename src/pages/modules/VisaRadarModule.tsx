@@ -368,6 +368,8 @@ export function VisaRadarModule() {
   };
 
   useEffect(() => {
+    // Visa Radar polling disabled via environment variable
+    if (import.meta.env.VITE_ENABLE_VISA_RADAR !== 'true') return;
     if (!autoWatch || !token || !visaUnlocked) return;
     const id = window.setInterval(() => {
       void loadStatus({ compareForAlerts: true });
@@ -601,6 +603,8 @@ export function VisaRadarModule() {
   };
 
   useEffect(() => {
+    // Visa Radar polling disabled via environment variable
+    if (import.meta.env.VITE_ENABLE_VISA_RADAR !== 'true') return;
     void loadRadarStatus();
     void loadRadarCenters();
     const interval = setInterval(() => {

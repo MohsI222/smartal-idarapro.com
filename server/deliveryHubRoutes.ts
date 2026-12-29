@@ -366,7 +366,7 @@ async function deductStockForOrder(orderId: string, userId: string): Promise<voi
 
       // Get recipe for this product (using user_id as tenant_id for isolation)
       const recipeResult = await pool.query(
-        `SELECT * FROM inventory_recipes
+        `SELECT id, product_id, product_name FROM inventory_recipes
          WHERE product_id = $1 AND tenant_id = $2 AND is_active = 1`,
         [item.product_id, userId]
       );
@@ -382,7 +382,7 @@ async function deductStockForOrder(orderId: string, userId: string): Promise<voi
 
       // Get recipe items
       const recipeItemsResult = await pool.query(
-        `SELECT * FROM inventory_recipe_items WHERE recipe_id = $1`,
+        `SELECT ingredient_id, quantity, unit_id FROM inventory_recipe_items WHERE recipe_id = $1`,
         [recipe.id]
       );
 
@@ -395,7 +395,7 @@ async function deductStockForOrder(orderId: string, userId: string): Promise<voi
 
         // Get current stock (using user_id as tenant_id for isolation)
         const currentResult = await pool.query(
-          `SELECT * FROM inventory_ingredients WHERE id = $1 AND tenant_id = $2`,
+          `SELECT id, name, current_stock, min_stock_threshold, unit_id FROM inventory_ingredients WHERE id = $1 AND tenant_id = $2`,
           [recipeItem.ingredient_id, userId]
         );
 

@@ -8173,11 +8173,11 @@ app.get("/health", (_req, res) => {
       // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
       await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
       await migrateWeightGrams(); // Add weight_grams column
+      await migrateStockGrams(); // Add stock_grams column for gram-based inventory
       console.log("[Startup] Migrations completed");
     } else {
       console.log("[Startup] Skipping startup migrations (set RUN_STARTUP_MIGRATIONS=true to enable)");
     }
-    await migrateStockGrams(); // Add stock_grams column for gram-based inventory
 
     // Listen on PORT with 0.0.0.0 for Render
     app.listen(PORT, '0.0.0.0', () => {
