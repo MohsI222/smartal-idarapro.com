@@ -235,8 +235,12 @@ export function GpsDashboard({ publicLinkId, workerId, phoneNumber, context, tok
 
   useEffect(() => {
     fetchGpsData();
-    // Refresh every 30 seconds
-    const interval = setInterval(fetchGpsData, 30000);
+    // Refresh every 30 seconds, but only when tab is visible
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchGpsData();
+      }
+    }, 30000);
     return () => clearInterval(interval);
   }, [publicLinkId, workerId, phoneNumber, isCurrentUser, refreshKey]);
 
