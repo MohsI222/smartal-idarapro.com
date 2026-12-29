@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Package } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -26,6 +27,7 @@ function parseIso(d: string | null | undefined): number | null {
 export function StockRadarTicker() {
   const { token, isApproved, approvedModules, isAdmin } = useAuth();
   const { t } = useI18n();
+  const { pathname } = useLocation();
 
   const [items, setItems] = useState<string[]>([]);
 
@@ -34,6 +36,9 @@ export function StockRadarTicker() {
   const canInv =
     isAdmin ||
     (isApproved && approvedModules.includes("inventory"));
+
+  // Only show and run when in inventory section
+  const isInInventory = pathname.startsWith("/app/inventory");
 
   const load = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -116,16 +121,25 @@ export function StockRadarTicker() {
   }, [token, canInv, t]);
 
   useEffect(() => {
+    // Only run when in inventory section
+    if (!isInInventory) {
+      return;
+    }
+
     void load();
 
     const id = window.setInterval(() => {
+      // Skip when tab is hidden to reduce egress
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
       void load();
     }, 90_000);
 
     return () => {
       window.clearInterval(id);
     };
-  }, [load]);
+  }, [load, isInInventory]);
 
   const text = useMemo(() => {
     if (!canInv) {
@@ -139,7 +153,7 @@ export function StockRadarTicker() {
     return items.join("  •  ");
   }, [canInv, items, t]);
 
-  if (!token || !canInv) {
+  if (!token || !canInv || !isInInventory) {
     return null;
   }
 
