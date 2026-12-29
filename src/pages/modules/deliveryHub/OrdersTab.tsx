@@ -76,6 +76,8 @@ export function OrdersTab({
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const ordersRef = useRef(orders);
+  const fetchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isFetchingRef = useRef(false);
   
   const NEXT_ACTION_LABEL = useMemo(() => ({
     pending: t("orders.action.confirm"),
@@ -108,6 +110,33 @@ export function OrdersTab({
     ordersRef.current = orders;
   }, [orders, t]);
 
+  // Debounced fetch with SSE-aware logic
+  const debouncedFetchOrders = () => {
+    if (fetchTimeoutRef.current) {
+      clearTimeout(fetchTimeoutRef.current);
+    }
+    if (isFetchingRef.current) {
+      console.log('[OrdersTab] Skipping fetch - already fetching');
+      return;
+    }
+
+    fetchTimeoutRef.current = setTimeout(() => {
+      if (!storeId || !token) return;
+      isFetchingRef.current = true;
+      console.log('[OrdersTab] Fetching orders...');
+      fetchOrders(storeId, token)
+        .then((rows) => {
+          onOrdersChange(rows);
+          setLoading(false);
+        })
+        .catch((err) => toast.error(err instanceof Error ? err.message : "تعذر تحميل الطلبات"))
+        .finally(() => {
+          isFetchingRef.current = false;
+        });
+    }, 300); // 300ms debounce
+  };
+
+  // Initial fetch
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -131,9 +160,7 @@ export function OrdersTab({
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && storeId && token) {
         console.log('[OrdersTab] Tab visible, refreshing orders...');
-        fetchOrders(storeId, token)
-          .then((rows) => onOrdersChange(rows))
-          .catch((err) => toast.error(err instanceof Error ? err.message : "تعذر تحديث الطلبات"));
+        debouncedFetchOrders();
       }
     };
 
@@ -148,25 +175,17 @@ export function OrdersTab({
     skipWhenHidden: true, // Don't refetch when tab is hidden
     onUpdate: () => {
       console.log('[SSE] Delivery order updated, refreshing...');
-      fetchOrders(storeId, token || undefined)
-        .then((rows) => onOrdersChange(rows))
-        .catch((err) => toast.error(err instanceof Error ? err.message : "تعذر تحديث الطلبات"));
+      debouncedFetchOrders();
     },
     onInsert: (payload) => {
       console.log('[SSE] New delivery order, refreshing...');
-      fetchOrders(storeId, token || undefined)
-        .then((rows) => {
-          onOrdersChange(rows);
-          playNewOrderChime();
-          toast.success(`طلب جديد من ${payload.row?.customer_name || 'عميل'} 🔔`);
-        })
-        .catch((err) => toast.error(err instanceof Error ? err.message : "تعذر تحديث الطلبات"));
+      debouncedFetchOrders();
+      playNewOrderChime();
+      toast.success(`طلب جديد من ${payload.row?.customer_name || 'عميل'} 🔔`);
     },
     onDelete: () => {
       console.log('[SSE] Delivery order deleted, refreshing...');
-      fetchOrders(storeId, token || undefined)
-        .then((rows) => onOrdersChange(rows))
-        .catch((err) => toast.error(err instanceof Error ? err.message : "تعذر تحديث الطلبات"));
+      debouncedFetchOrders();
     }
   });
 
