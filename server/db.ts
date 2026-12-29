@@ -163,331 +163,7 @@ export async function initDatabase(): Promise<void> {
         const initPool = new Pool({ ...cfg, max: 1 });
         try {
           await initPool.query(sql);
-
-          // Add social media fields to delivery_hub_stores if they don't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.delivery_hub_stores
-              ADD COLUMN IF NOT EXISTS facebook_url TEXT,
-              ADD COLUMN IF NOT EXISTS instagram_url TEXT,
-              ADD COLUMN IF NOT EXISTS tiktok_url TEXT,
-              ADD COLUMN IF NOT EXISTS youtube_url TEXT
-            `);
-            console.log("[db] Added social media fields to delivery_hub_stores");
-          } catch (alterErr) {
-            // If the table doesn't exist or other error, log but don't fail
-            console.warn("[db] Could not add social media fields (table may not exist yet):", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Add custom_domain field to delivery_hub_stores if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.delivery_hub_stores
-              ADD COLUMN IF NOT EXISTS custom_domain TEXT UNIQUE
-            `);
-            console.log("[db] Added custom_domain field to delivery_hub_stores");
-          } catch (alterErr) {
-            console.warn("[db] Could not add custom_domain field:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Add categories field to delivery_hub_stores if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.delivery_hub_stores
-              ADD COLUMN IF NOT EXISTS categories TEXT
-            `);
-            console.log("[db] Added categories field to delivery_hub_stores");
-          } catch (alterErr) {
-            console.warn("[db] Could not add categories field:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Add can_access_contracts to permissions table if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.permissions
-              ADD COLUMN IF NOT EXISTS can_access_contracts BOOLEAN DEFAULT false
-            `);
-            console.log("[db] Added can_access_contracts field to permissions");
-          } catch (alterErr) {
-            console.warn("[db] Could not add can_access_contracts field:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Add logo_url column to contract_templates table if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.contract_templates
-              ADD COLUMN IF NOT EXISTS logo_url TEXT
-            `);
-            console.log("[db] Added logo_url field to contract_templates");
-          } catch (alterErr) {
-            console.warn("[db] Could not add logo_url field to contract_templates:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Add logo_url column to contracts table if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.contracts
-              ADD COLUMN IF NOT EXISTS logo_url TEXT
-            `);
-            console.log("[db] Added logo_url field to contracts");
-          } catch (alterErr) {
-            console.warn("[db] Could not add logo_url field to contracts:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Create delivery_hub_owners table if it doesn't exist
-          try {
-            await initPool.query(`
-              CREATE TABLE IF NOT EXISTS public.delivery_hub_owners (
-                app_user_id TEXT PRIMARY KEY,
-                owner_id TEXT UNIQUE NOT NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-              );
-              CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_hub_owners_owner ON public.delivery_hub_owners(owner_id);
-              ALTER TABLE public.delivery_hub_owners ENABLE ROW LEVEL SECURITY;
-            `);
-            console.log("[db] Created delivery_hub_owners table");
-          } catch (ownersErr) {
-            console.warn("[db] Could not create delivery_hub_owners table:", ownersErr instanceof Error ? ownersErr.message : ownersErr);
-          }
-
-          // Create demo store for public access if it doesn't exist
-          let demoStoreId: string | null = null;
-          try {
-            // First, try to get existing demo store
-            const existingStoreResult = await initPool.query(`
-              SELECT id FROM public.delivery_hub_stores WHERE slug = 'demo-store' LIMIT 1
-            `);
-            if (existingStoreResult.rows.length > 0) {
-              demoStoreId = existingStoreResult.rows[0].id;
-              console.log("[db] Found existing demo store:", demoStoreId);
-            } else {
-              // Create new demo store
-              const insertResult = await initPool.query(`
-                INSERT INTO public.delivery_hub_stores (id, user_id, name, slug, tagline, theme, banner_url, is_active)
-                VALUES (
-                  '00000000-0000-0000-0000-000000000001',
-                  '00000000-0000-0000-0000-000000000001',
-                  'متجر التميز والسرعة',
-                  'demo-store',
-                  'أسرع توصيل بأفضل جودة 🚀',
-                  'neon-modern',
-                  'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1600&q=60',
-                  1
-                )
-                ON CONFLICT (slug) DO NOTHING
-                RETURNING id
-              `);
-              if (insertResult.rows.length > 0) {
-                demoStoreId = insertResult.rows[0].id;
-                console.log("[db] Created demo store:", demoStoreId);
-              }
-            }
-          } catch (demoStoreErr) {
-            console.warn("[db] Could not create demo store:", demoStoreErr instanceof Error ? demoStoreErr.message : demoStoreErr);
-          }
-
-          // Add updated_at column to inventory_products if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.inventory_products
-              ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
-            `);
-            console.log("[db] Added updated_at column to inventory_products");
-          } catch (alterErr) {
-            console.warn("[db] Could not add updated_at column to inventory_products:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Add image_url column to inventory_products if it doesn't exist
-          try {
-            await initPool.query(`
-              ALTER TABLE public.inventory_products
-              ADD COLUMN IF NOT EXISTS image_url TEXT
-            `);
-            console.log("[db] Added image_url column to inventory_products");
-          } catch (alterErr) {
-            console.warn("[db] Could not add image_url column to inventory_products:", alterErr instanceof Error ? alterErr.message : alterErr);
-          }
-
-          // Create function and trigger for updated_at on inventory_products
-          try {
-            await initPool.query(`
-              CREATE OR REPLACE FUNCTION update_inventory_products_updated_at()
-              RETURNS TRIGGER AS $$
-              BEGIN
-                NEW.updated_at = NOW();
-                RETURN NEW;
-              END;
-              $$ LANGUAGE plpgsql
-            `);
-            await initPool.query(`
-              DROP TRIGGER IF EXISTS trigger_update_inventory_products_updated_at ON public.inventory_products
-            `);
-            await initPool.query(`
-              CREATE TRIGGER trigger_update_inventory_products_updated_at
-                BEFORE UPDATE ON public.inventory_products
-                FOR EACH ROW
-                EXECUTE FUNCTION update_inventory_products_updated_at()
-            `);
-            console.log("[db] Created updated_at trigger for inventory_products");
-          } catch (triggerErr) {
-            console.warn("[db] Could not create updated_at trigger for inventory_products:", triggerErr instanceof Error ? triggerErr.message : triggerErr);
-          }
-
-          // Create shift_reports table if it doesn't exist
-          try {
-            const createShiftReportsTableSql = `
-              CREATE TABLE IF NOT EXISTS public.shift_reports (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                shift_date DATE NOT NULL,
-                shift_group TEXT NOT NULL,
-                start_time TIMESTAMPTZ,
-                end_time TIMESTAMPTZ,
-                shift_description TEXT,
-                customer_name TEXT,
-                customer_number TEXT,
-                week TEXT,
-                operations_log JSONB DEFAULT '[]'::jsonb,
-                sales_count INTEGER DEFAULT 0,
-                stock_add_count INTEGER DEFAULT 0,
-                stock_edit_count INTEGER DEFAULT 0,
-                total_operations INTEGER DEFAULT 0,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-              );
-              CREATE INDEX IF NOT EXISTS idx_shift_reports_user_date ON public.shift_reports(user_id, shift_date);
-              CREATE INDEX IF NOT EXISTS idx_shift_reports_date_group ON public.shift_reports(shift_date, shift_group);
-            `;
-            await initPool.query(createShiftReportsTableSql);
-            console.log("[db] Created shift_reports table");
-          } catch (shiftReportsErr) {
-            console.warn("[db] Could not create shift_reports table:", shiftReportsErr instanceof Error ? shiftReportsErr.message : shiftReportsErr);
-          }
-
-          // Create demo products for demo store if they don't exist (check first to avoid unnecessary writes)
-          if (demoStoreId) {
-            try {
-              const existingDemoProducts = await initPool.query(
-                "SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = $1",
-                [demoStoreId]
-              );
-              const count = Number(existingDemoProducts.rows[0]?.count || 0);
-              
-              if (count === 0) {
-                const insertDemoProductsSql = `
-                  INSERT INTO public.delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, in_stock, sort_order, stock_quantity, low_stock_threshold)
-                  VALUES 
-                    (
-                      '00000000-0000-0000-0000-000000000002',
-                      $1,
-                      'برجر لحم مشوي فاخر',
-                      'أطباق رئيسية',
-                      'برجر لحم طازج مع جبنة وصلصة خاصة',
-                      45,
-                      60,
-                      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=60',
-                      true,
-                      0,
-                      50,
-                      5
-                    ),
-                    (
-                      '00000000-0000-0000-0000-000000000003',
-                      $1,
-                      'بيتزا مارغريتا',
-                      'بيتزا',
-                      'عجينة رقيقة مع جبنة موزاريلا وصلصة طماطم طازجة',
-                      65,
-                      null,
-                      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=60',
-                      true,
-                      1,
-                      30,
-                      5
-                    ),
-                    (
-                      '00000000-0000-0000-0000-000000000004',
-                      $1,
-                      'عصير طبيعي مثلج',
-                      'مشروبات',
-                      'عصير فواكه طازج بدون سكر مضاف',
-                      20,
-                      25,
-                      'https://images.unsplash.com/photo-1571091718767-18b5b1457add?auto=format&fit=crop&w=800&q=60',
-                      true,
-                      2,
-                      100,
-                      10
-                    )
-                  ON CONFLICT (id) DO NOTHING
-                `;
-                await initPool.query(insertDemoProductsSql, [demoStoreId]);
-                console.log("[db] Created demo products");
-              } else {
-                console.log("[db] Demo products already exist, skipping creation");
-              }
-            } catch (demoProductsErr) {
-              console.warn("[db] Could not create demo products:", demoProductsErr instanceof Error ? demoProductsErr.message : demoProductsErr);
-            }
-
-          // Add recipe_id column to delivery_hub_products for inventory integration
-          try {
-            await initPool.query(`
-              DO $$
-              BEGIN
-                IF NOT EXISTS (
-                  SELECT 1 FROM information_schema.columns
-                  WHERE table_name = 'delivery_hub_products'
-                  AND column_name = 'recipe_id'
-                ) THEN
-                  ALTER TABLE public.delivery_hub_products
-                  ADD COLUMN recipe_id TEXT REFERENCES inventory_recipes(id) ON DELETE SET NULL;
-
-                  CREATE INDEX IF NOT EXISTS idx_delivery_hub_products_recipe
-                  ON public.delivery_hub_products(recipe_id);
-
-                  RAISE NOTICE 'recipe_id column added to delivery_hub_products';
-                ELSE
-                  RAISE NOTICE 'recipe_id column already exists in delivery_hub_products';
-                END IF;
-              END $$
-            `);
-            console.log("[db] Added recipe_id column to delivery_hub_products");
-          } catch (recipeIdErr) {
-            console.warn("[db] Could not add recipe_id column:", recipeIdErr instanceof Error ? recipeIdErr.message : recipeIdErr);
-          }
-
-          // Add commission fields to vendor_stores for flexible commission system
-          try {
-            await initPool.query(`
-              DO $$
-              BEGIN
-                IF NOT EXISTS (
-                  SELECT 1 FROM information_schema.columns
-                  WHERE table_name = 'vendor_stores'
-                  AND column_name = 'commission_type'
-                ) THEN
-                  ALTER TABLE public.vendor_stores
-                  ADD COLUMN commission_type TEXT DEFAULT 'percentage',
-                  ADD COLUMN commission_fixed_amount DOUBLE PRECISION DEFAULT 0,
-                  ADD COLUMN per_unit_commission DOUBLE PRECISION DEFAULT 0,
-                  ADD COLUMN platform_earnings DOUBLE PRECISION DEFAULT 0,
-                  ADD COLUMN store_earnings DOUBLE PRECISION DEFAULT 0,
-                  ADD COLUMN delivery_hub_store_id TEXT;
-
-                  RAISE NOTICE 'Commission fields added to vendor_stores';
-                ELSE
-                  RAISE NOTICE 'Commission fields already exist in vendor_stores';
-                END IF;
-              END $$
-            `);
-            console.log("[db] Added commission fields to vendor_stores");
-          } catch (commissionErr) {
-            console.warn("[db] Could not add commission fields:", commissionErr instanceof Error ? commissionErr.message : commissionErr);
-          }
-        }
-
-          return;
+          return; // Exit immediately after schema.sql - migrations moved to runPostSchemaMigrations
         } catch (e) {
           lastErr = e;
           const retryable = isTransientDbError(e) && attempt < maxAttempts;
@@ -510,6 +186,337 @@ export async function initDatabase(): Promise<void> {
   } catch (e) {
     initPromise = null;
     throw e;
+  }
+}
+
+/** تنفيذ migrations بعد schema.sql - فقط عند RUN_STARTUP_MIGRATIONS=true */
+export async function runPostSchemaMigrations(): Promise<void> {
+  const conn = requireInitDatabaseUrl();
+  const cfg = buildPoolConfigForUrl(conn);
+  const initPool = new Pool({ ...cfg, max: 1 });
+
+  try {
+    // Add social media fields to delivery_hub_stores if they don't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.delivery_hub_stores
+        ADD COLUMN IF NOT EXISTS facebook_url TEXT,
+        ADD COLUMN IF NOT EXISTS instagram_url TEXT,
+        ADD COLUMN IF NOT EXISTS tiktok_url TEXT,
+        ADD COLUMN IF NOT EXISTS youtube_url TEXT
+      `);
+      console.log("[db] Added social media fields to delivery_hub_stores");
+    } catch (alterErr) {
+      console.warn("[db] Could not add social media fields:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Add custom_domain field to delivery_hub_stores if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.delivery_hub_stores
+        ADD COLUMN IF NOT EXISTS custom_domain TEXT UNIQUE
+      `);
+      console.log("[db] Added custom_domain field to delivery_hub_stores");
+    } catch (alterErr) {
+      console.warn("[db] Could not add custom_domain field:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Add categories field to delivery_hub_stores if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.delivery_hub_stores
+        ADD COLUMN IF NOT EXISTS categories TEXT
+      `);
+      console.log("[db] Added categories field to delivery_hub_stores");
+    } catch (alterErr) {
+      console.warn("[db] Could not add categories field:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Add can_access_contracts to permissions table if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.permissions
+        ADD COLUMN IF NOT EXISTS can_access_contracts BOOLEAN DEFAULT false
+      `);
+      console.log("[db] Added can_access_contracts field to permissions");
+    } catch (alterErr) {
+      console.warn("[db] Could not add can_access_contracts field:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Add logo_url column to contract_templates table if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.contract_templates
+        ADD COLUMN IF NOT EXISTS logo_url TEXT
+      `);
+      console.log("[db] Added logo_url field to contract_templates");
+    } catch (alterErr) {
+      console.warn("[db] Could not add logo_url field to contract_templates:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Add logo_url column to contracts table if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.contracts
+        ADD COLUMN IF NOT EXISTS logo_url TEXT
+      `);
+      console.log("[db] Added logo_url field to contracts");
+    } catch (alterErr) {
+      console.warn("[db] Could not add logo_url field to contracts:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Create delivery_hub_owners table if it doesn't exist
+    try {
+      await initPool.query(`
+        CREATE TABLE IF NOT EXISTS public.delivery_hub_owners (
+          app_user_id TEXT PRIMARY KEY,
+          owner_id TEXT UNIQUE NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_hub_owners_owner ON public.delivery_hub_owners(owner_id);
+        ALTER TABLE public.delivery_hub_owners ENABLE ROW LEVEL SECURITY;
+      `);
+      console.log("[db] Created delivery_hub_owners table");
+    } catch (ownersErr) {
+      console.warn("[db] Could not create delivery_hub_owners table:", ownersErr instanceof Error ? ownersErr.message : ownersErr);
+    }
+
+    // Create demo store for public access if it doesn't exist
+    let demoStoreId: string | null = null;
+    try {
+      const existingStoreResult = await initPool.query(`
+        SELECT id FROM public.delivery_hub_stores WHERE slug = 'demo-store' LIMIT 1
+      `);
+      if (existingStoreResult.rows.length > 0) {
+        demoStoreId = existingStoreResult.rows[0].id;
+        console.log("[db] Found existing demo store:", demoStoreId);
+      } else {
+        const insertResult = await initPool.query(`
+          INSERT INTO public.delivery_hub_stores (id, user_id, name, slug, tagline, theme, banner_url, is_active)
+          VALUES (
+            '00000000-0000-0000-0000-000000000001',
+            '00000000-0000-0000-0000-000000000001',
+            'متجر التميز والسرعة',
+            'demo-store',
+            'أسرع توصيل بأفضل جودة 🚀',
+            'neon-modern',
+            'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1600&q=60',
+            1
+          )
+          ON CONFLICT (slug) DO NOTHING
+          RETURNING id
+        `);
+        if (insertResult.rows.length > 0) {
+          demoStoreId = insertResult.rows[0].id;
+          console.log("[db] Created demo store:", demoStoreId);
+        }
+      }
+    } catch (demoStoreErr) {
+      console.warn("[db] Could not create demo store:", demoStoreErr instanceof Error ? demoStoreErr.message : demoStoreErr);
+    }
+
+    // Add updated_at column to inventory_products if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.inventory_products
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+      `);
+      console.log("[db] Added updated_at column to inventory_products");
+    } catch (alterErr) {
+      console.warn("[db] Could not add updated_at column to inventory_products:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Add image_url column to inventory_products if it doesn't exist
+    try {
+      await initPool.query(`
+        ALTER TABLE public.inventory_products
+        ADD COLUMN IF NOT EXISTS image_url TEXT
+      `);
+      console.log("[db] Added image_url column to inventory_products");
+    } catch (alterErr) {
+      console.warn("[db] Could not add image_url column to inventory_products:", alterErr instanceof Error ? alterErr.message : alterErr);
+    }
+
+    // Create function and trigger for updated_at on inventory_products
+    try {
+      await initPool.query(`
+        CREATE OR REPLACE FUNCTION update_inventory_products_updated_at()
+        RETURNS TRIGGER AS $$
+        BEGIN
+          NEW.updated_at = NOW();
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+      `);
+      await initPool.query(`
+        DROP TRIGGER IF EXISTS trigger_update_inventory_products_updated_at ON public.inventory_products
+      `);
+      await initPool.query(`
+        CREATE TRIGGER trigger_update_inventory_products_updated_at
+          BEFORE UPDATE ON public.inventory_products
+          FOR EACH ROW
+          EXECUTE FUNCTION update_inventory_products_updated_at()
+      `);
+      console.log("[db] Created updated_at trigger for inventory_products");
+    } catch (triggerErr) {
+      console.warn("[db] Could not create updated_at trigger for inventory_products:", triggerErr instanceof Error ? triggerErr.message : triggerErr);
+    }
+
+    // Create shift_reports table if it doesn't exist
+    try {
+      const createShiftReportsTableSql = `
+        CREATE TABLE IF NOT EXISTS public.shift_reports (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          shift_date DATE NOT NULL,
+          shift_group TEXT NOT NULL,
+          start_time TIMESTAMPTZ,
+          end_time TIMESTAMPTZ,
+          shift_description TEXT,
+          customer_name TEXT,
+          customer_number TEXT,
+          week TEXT,
+          operations_log JSONB DEFAULT '[]'::jsonb,
+          sales_count INTEGER DEFAULT 0,
+          stock_add_count INTEGER DEFAULT 0,
+          stock_edit_count INTEGER DEFAULT 0,
+          total_operations INTEGER DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_shift_reports_user_date ON public.shift_reports(user_id, shift_date);
+        CREATE INDEX IF NOT EXISTS idx_shift_reports_date_group ON public.shift_reports(shift_date, shift_group);
+      `;
+      await initPool.query(createShiftReportsTableSql);
+      console.log("[db] Created shift_reports table");
+    } catch (shiftReportsErr) {
+      console.warn("[db] Could not create shift_reports table:", shiftReportsErr instanceof Error ? shiftReportsErr.message : shiftReportsErr);
+    }
+
+    // Create demo products for demo store if they don't exist
+    if (demoStoreId) {
+      try {
+        const existingDemoProducts = await initPool.query(
+          "SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = $1",
+          [demoStoreId]
+        );
+        const count = Number(existingDemoProducts.rows[0]?.count || 0);
+        
+        if (count === 0) {
+          const insertDemoProductsSql = `
+            INSERT INTO public.delivery_hub_products (id, store_id, title, category, description, price, original_price, image_url, in_stock, sort_order, stock_quantity, low_stock_threshold)
+            VALUES 
+              (
+                '00000000-0000-0000-0000-000000000002',
+                $1,
+                'برجر لحم مشوي فاخر',
+                'أطباق رئيسية',
+                'برجر لحم طازج مع جبنة وصلصة خاصة',
+                45,
+                60,
+                'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=60',
+                true,
+                1,
+                30,
+                5
+              ),
+              (
+                '00000000-0000-0000-0000-000000000003',
+                $1,
+                'بيتزا برجر',
+                'أطباق رئيسية',
+                'بيتزا بطعم البرجر',
+                35,
+                45,
+                'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=60',
+                true,
+                2,
+                50,
+                10
+              ),
+              (
+                '00000000-0000-0000-0000-000000000004',
+                $1,
+                'عصير طبيعي مثلج',
+                'مشروبات',
+                'عصير فواكه طازج بدون سكر مضاف',
+                20,
+                25,
+                'https://images.unsplash.com/photo-1571091718767-18b5b1457add?auto=format&fit=crop&w=800&q=60',
+                true,
+                2,
+                100,
+                10
+              )
+            ON CONFLICT (id) DO NOTHING
+          `;
+          await initPool.query(insertDemoProductsSql, [demoStoreId]);
+          console.log("[db] Created demo products");
+        } else {
+          console.log("[db] Demo products already exist, skipping creation");
+        }
+      } catch (demoProductsErr) {
+        console.warn("[db] Could not create demo products:", demoProductsErr instanceof Error ? demoProductsErr.message : demoProductsErr);
+      }
+    }
+
+    // Add recipe_id column to delivery_hub_products for inventory integration
+    try {
+      await initPool.query(`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'delivery_hub_products'
+            AND column_name = 'recipe_id'
+          ) THEN
+            ALTER TABLE public.delivery_hub_products
+            ADD COLUMN recipe_id TEXT REFERENCES inventory_recipes(id) ON DELETE SET NULL;
+
+            CREATE INDEX IF NOT EXISTS idx_delivery_hub_products_recipe
+            ON public.delivery_hub_products(recipe_id);
+
+            RAISE NOTICE 'recipe_id column added to delivery_hub_products';
+          ELSE
+            RAISE NOTICE 'recipe_id column already exists in delivery_hub_products';
+          END IF;
+        END $$
+      `);
+      console.log("[db] Added recipe_id column to delivery_hub_products");
+    } catch (recipeIdErr) {
+      console.warn("[db] Could not add recipe_id column:", recipeIdErr instanceof Error ? recipeIdErr.message : recipeIdErr);
+    }
+
+    // Add commission fields to vendor_stores for flexible commission system
+    try {
+      await initPool.query(`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'vendor_stores'
+            AND column_name = 'commission_type'
+          ) THEN
+            ALTER TABLE public.vendor_stores
+            ADD COLUMN commission_type TEXT DEFAULT 'percentage',
+            ADD COLUMN commission_fixed_amount DOUBLE PRECISION DEFAULT 0,
+            ADD COLUMN per_unit_commission DOUBLE PRECISION DEFAULT 0,
+            ADD COLUMN platform_earnings DOUBLE PRECISION DEFAULT 0,
+            ADD COLUMN store_earnings DOUBLE PRECISION DEFAULT 0,
+            ADD COLUMN delivery_hub_store_id TEXT;
+
+            RAISE NOTICE 'Commission fields added to vendor_stores';
+          ELSE
+            RAISE NOTICE 'Commission fields already exist in vendor_stores';
+          END IF;
+        END $$
+      `);
+      console.log("[db] Added commission fields to vendor_stores");
+    } catch (commissionErr) {
+      console.warn("[db] Could not add commission fields:", commissionErr instanceof Error ? commissionErr.message : commissionErr);
+    }
+  } finally {
+    await initPool.end();
   }
 }
 

@@ -28,7 +28,7 @@ const __dirname = dirname(__filename);
 import { getTlUploadRoot, getUploadDir } from "./paths";
 import { getVisaRadarProService } from "./visaRadarPro";
 import { randomUUID } from "node:crypto";
-import { db, initDatabase, getPool } from "./db";
+import { db, initDatabase, runPostSchemaMigrations, getPool } from "./db";
 import { hashPassword, signToken, verifyPassword, verifyToken } from "./crypto";
 import { ensureSuperAdmin, genReferralCode } from "./seed";
 import { eventEmitter, emitDatabaseChange } from "./eventEmitter";
@@ -7352,8 +7352,7 @@ async function migrateStockGrams() {
   }
 }
 
-// Initialize contracts tables and register routes
-initContractsTables().catch(err => console.error("[Server] Failed to initialize contracts tables:", err));
+// Register contracts routes (tables are initialized during migrations)
 app.use(contractsRoutes);
 
 // NFC Business Cards routes
@@ -8177,6 +8176,8 @@ app.get("/health", (_req, res) => {
       await migrateGpsAndRelatedTables();
       await migrateDeliveryHubOrderFields();
       await initializeLoyaltyPoints();
+      await initContractsTables(); // Initialize contracts tables
+      await runPostSchemaMigrations(); // Run post-schema migrations (delivery_hub_stores, inventory_products, etc.)
       // await initializeSupabaseStorage(); // Disabled to avoid Supabase egress quota - using Cloudinary instead
       await migrateAdvancedInventory(); // Initialize Advanced Inventory tables
       await migrateWeightGrams(); // Add weight_grams column
