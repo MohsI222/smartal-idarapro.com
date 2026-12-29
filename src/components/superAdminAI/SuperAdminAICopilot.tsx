@@ -360,7 +360,12 @@ try {
     loadStoredErrors();
     
     // Poll for new errors every 60 seconds (reduced from 2s to reduce egress)
-    const interval = setInterval(loadStoredErrors, 60000);
+    // Only poll when tab is visible to reduce unnecessary API calls
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadStoredErrors();
+      }
+    }, 60000);
     
     return () => clearInterval(interval);
   }, [isSuperAdmin]);

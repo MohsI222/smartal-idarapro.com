@@ -275,29 +275,6 @@ async function migrateInventoryUpdatedAt() {
   }
 }
 
-// Add GPS location fields to tl_workers
-try {
-  await db.prepare(`
-    ALTER TABLE tl_workers
-    ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION
-  `).run();
-  await db.prepare(`
-    ALTER TABLE tl_workers
-    ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION
-  `).run();
-  await db.prepare(`
-    ALTER TABLE tl_workers
-    ADD COLUMN IF NOT EXISTS location_updated_at TIMESTAMPTZ
-  `).run();
-  console.log("[Migration] GPS location fields added to tl_workers");
-} catch (error: any) {
-  if (error.message.includes('already exists')) {
-    console.log("[Migration] GPS location fields already exist in tl_workers");
-  } else {
-    console.error("[Migration] Error migrating GPS fields:", error.message);
-  }
-}
-
 async function initializeLoyaltyPoints() {
   try {
     const pool = getPool();
