@@ -68,6 +68,10 @@ export async function uploadToCloudinary(
     // Don't include folder in public_id - Cloudinary handles it automatically
     const publicId = `${timestamp}-${randomSuffix}`;
 
+    // Video compression: only compress files larger than 15MB
+    const fileSizeMB = fileBuffer.length / (1024 * 1024);
+    const shouldCompressVideo = isVideo && fileSizeMB > 15;
+
     // Upload to Cloudinary with auto-optimization
     const result = await new Promise<any>((resolve, reject) => {
       cloudinary.uploader.upload_stream(
@@ -77,6 +81,12 @@ export async function uploadToCloudinary(
           resource_type: isVideo ? 'video' : 'auto',
           quality: 'auto:good',
           fetch_format: isVideo ? undefined : 'auto', // Don't convert videos to avoid issues
+          // Video compression settings for large files only
+          transformation: shouldCompressVideo ? [
+            { width: 1280, crop: 'limit' },
+            { video_codec: 'h264' },
+            { quality: 70 }
+          ] : undefined,
         },
         (error, result) => {
           if (error) reject(error);

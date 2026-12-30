@@ -4446,7 +4446,7 @@ export function PosAgentApp() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setProductFormData(prev => ({ ...prev, image_url: "" }))}
+                  onClick={() => setProductFormData(prev => ({ ...prev, image_url: null }))}
                   className="bg-red-500/20 border-red-500/30 text-red-300"
                 >
                   <Trash2 className="w-4 h-4 mr-2" />

@@ -107,7 +107,12 @@ export function ProductFormModal({
   async function loadRecipeForProduct(productId: string) {
     if (!token) return;
     try {
-      const recipe = await fetch(`/api/inventory/recipes/by-product/${productId}`).then(r => r.json());
+      const recipe = await fetch(`/api/inventory/recipes/by-product/${productId}`, {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }).then(r => r.json());
       if (recipe && recipe.items) {
         setRecipeItems(recipe.items.map((item: any) => ({
           ingredient_id: item.ingredient_id,
