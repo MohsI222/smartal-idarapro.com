@@ -418,6 +418,7 @@ export function CatalogTab({
                         <video
                           src={product.video_url}
                           controls
+                          preload="none"
                           className="h-full w-full object-cover"
                         />
                       )}

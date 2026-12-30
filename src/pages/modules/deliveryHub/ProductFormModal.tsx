@@ -187,7 +187,7 @@ export function ProductFormModal({
         description: description.trim() || null,
         price: priceNum,
         original_price: originalPrice.trim() ? Number(originalPrice) : null,
-        image_url: imageUrl.trim() || null,
+        image_url: imageUrl.trim() || null, // Empty string becomes null (MediaUploadField sends "", we convert to null)
         video_url: videoUrl.trim() || null, // Empty string becomes null
         in_stock: product?.in_stock ?? true,
         sku: sku.trim() || null,

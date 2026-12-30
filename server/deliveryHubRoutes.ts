@@ -868,7 +868,19 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       res.status(400).json({ error: "اسم المنتج مطلوب" });
       return;
     }
-    
+
+    // Check video limit per store (max 5 videos by default, configurable via ENV)
+    const maxVideosPerStore = parseInt(process.env.MAX_VIDEOS_PER_STORE || '5', 10);
+    if (b.video_url && b.video_url.trim()) {
+      const videoCount = await db
+        .prepare(`SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = ? AND video_url IS NOT NULL AND video_url != ''`)
+        .get(b.store_id) as { count: number };
+      if (videoCount.count >= maxVideosPerStore) {
+        res.status(400).json({ error: `لقد وصلت إلى الحد الأقصى لعدد الفيديوهات (${maxVideosPerStore})` });
+        return;
+      }
+    }
+
     // Process image_url and video_url - upload Base64 to Cloudinary
     const processedImageUrl = await processMediaUrl(b.image_url, 'delivery-hub/products');
     const processedVideoUrl = await processMediaUrl(b.video_url, 'delivery-hub/videos');
@@ -924,7 +936,25 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     ] as const;
     const sets: string[] = [];
     const values: unknown[] = [];
-    
+
+    // Check video limit per store when adding a new video
+    const maxVideosPerStore = parseInt(process.env.MAX_VIDEOS_PER_STORE || '5', 10);
+    if ('video_url' in b && b.video_url && typeof b.video_url === 'string' && b.video_url.trim()) {
+      // Get the store_id of the product
+      const product = await db
+        .prepare(`SELECT store_id FROM delivery_hub_products WHERE id = ?`)
+        .get(productId) as { store_id: string } | undefined;
+      if (product) {
+        const videoCount = await db
+          .prepare(`SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = ? AND video_url IS NOT NULL AND video_url != '' AND id != ?`)
+          .get(product.store_id, productId) as { count: number };
+        if (videoCount.count >= maxVideosPerStore) {
+          res.status(400).json({ error: `لقد وصلت إلى الحد الأقصى لعدد الفيديوهات (${maxVideosPerStore})` });
+          return;
+        }
+      }
+    }
+
     // Process image_url and video_url separately (upload Base64 to Cloudinary)
     if ('image_url' in b) {
       const processedUrl = await processMediaUrl(b.image_url as string | null, 'delivery-hub/products');

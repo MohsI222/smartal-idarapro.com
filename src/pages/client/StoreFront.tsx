@@ -266,9 +266,7 @@ export function StoreFront() {
                 <video
                   src={store.promo_video_url}
                   controls
-                  autoPlay
-                  loop
-                  muted
+                  preload="none"
                   className="h-full w-full"
                   playsInline
                   onError={() => setVideoError(true)}
@@ -335,9 +333,7 @@ export function StoreFront() {
                       <video
                         src={product.video_url}
                         controls
-                        autoPlay
-                        loop
-                        muted
+                        preload="none"
                         className="h-full w-full object-cover"
                         playsInline
                       />

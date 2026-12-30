@@ -451,6 +451,7 @@ export function InventoryDashboardSection({
                     <video
                       src={newProduct.video_url}
                       controls
+                      preload="none"
                       className="w-full aspect-video"
                     />
                   )}
@@ -729,6 +730,7 @@ export function InventoryDashboardSection({
                             <video
                               src={product.video_url}
                               controls
+                              preload="none"
                               className="w-full h-full"
                             />
                           )}

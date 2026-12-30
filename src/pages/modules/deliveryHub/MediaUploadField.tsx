@@ -9,7 +9,7 @@ import { compressImageUnder100KB } from "@/lib/imageUtils";
 import { uploadToCloudinary } from "@/lib/cloudinaryClient";
 
 const MAX_IMAGE_MB = 10;
-const MAX_VIDEO_MB = 20;
+const MAX_VIDEO_MB = parseInt(process.env.VITE_MAX_VIDEO_MB || '50', 10);
 
 function isVideoSrc(value: string): boolean {
   if (!value) return false;
@@ -56,8 +56,9 @@ export function MediaUploadField({
 
   async function handleFile(file: File | null) {
     if (!file) return;
+    const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
     if (file.size > maxMb * 1024 * 1024) {
-      toast.error(`الملف كبير جداً — الحد الأقصى ${maxMb} ميجابايت`);
+      toast.error(`الملف كبير جداً (${fileSizeMB} MB) — الحد الأقصى ${maxMb} ميجابايت`);
       return;
     }
     setBusy(true);
