@@ -74,11 +74,11 @@ export function ProductFormModal({
     setVideoUrl(product?.video_url ?? "");
     setSku(product?.sku ?? "");
     setStockQuantity(product?.stock_quantity != null ? String(product.stock_quantity) : "0");
-    setLowStockThreshold(product?.low_stock_threshold != null ? String(product.low_stock_threshold) : "5");
-    
+    setLowStockThreshold(product?.low_stock_threshold != null ? String(product.low_stockThreshold) : "5");
+
     // Load inventory data
     loadInventoryData();
-    
+
     // Load existing recipe if editing composite product
     if (product?.id) {
       loadRecipeForProduct(product.id);
@@ -107,12 +107,24 @@ export function ProductFormModal({
   async function loadRecipeForProduct(productId: string) {
     if (!token) return;
     try {
-      const recipe = await fetch(`/api/inventory/recipes/by-product/${productId}`, {
+      const response = await fetch(`/api/inventory/recipes/by-product/${productId}`, {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-      }).then(r => r.json());
+      });
+
+      // Handle 404 silently (no recipe exists)
+      if (response.status === 404) {
+        setProductType("simple");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(`Recipe fetch failed: ${response.status}`);
+      }
+
+      const recipe = await response.json();
       if (recipe && recipe.items) {
         setRecipeItems(recipe.items.map((item: any) => ({
           ingredient_id: item.ingredient_id,
@@ -122,7 +134,7 @@ export function ProductFormModal({
         setProductType("composite");
       }
     } catch (error) {
-      // No recipe found, keep as simple product
+      // No recipe found or error, keep as simple product
       setProductType("simple");
     }
   }
@@ -175,7 +187,7 @@ export function ProductFormModal({
         description: description.trim() || null,
         price: priceNum,
         original_price: originalPrice.trim() ? Number(originalPrice) : null,
-        image_url: imageUrl.trim() || FALLBACK_IMAGES.product1,
+        image_url: imageUrl.trim() || null,
         video_url: videoUrl.trim() || null, // Empty string becomes null
         in_stock: product?.in_stock ?? true,
         sku: sku.trim() || null,
