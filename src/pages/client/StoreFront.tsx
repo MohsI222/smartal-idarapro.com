@@ -19,7 +19,7 @@ import {
   Share2,
   X,
 } from "lucide-react";
-import { fetchProducts, fetchProductsBySlug, fetchProductsFromBackend, fetchStoreBySlug, ensureStoreForUser } from "@/lib/deliveryHub/api";
+import { fetchProducts, fetchProductsBySlug, fetchProductsFromBackend, fetchStoreBySlug, ensureStoreForUser, FALLBACK_IMAGES } from "@/lib/deliveryHub/api";
 import { STORE_THEMES, type Product, type Store } from "@/lib/deliveryHub/types";
 import { buildWhatsAppLink } from "@/lib/deliveryHub/whatsapp";
 import { CartDrawer, type CartEntry } from "@/components/client/CartDrawer";
@@ -331,21 +331,21 @@ export function StoreFront() {
               <div className="relative">
                 {product.video_url ? (
                   <div 
-                    className="h-32 w-full sm:h-36 cursor-pointer"
+                    className="h-32 w-full sm:h-36 cursor-pointer relative"
                     onClick={() => {
                       setCurrentVideoUrl(product.video_url);
                       setVideoModalOpen(true);
                     }}
                   >
                     <img 
-                      src={product.image_url || "https://via.placeholder.com/400x300?text=No+Image"} 
+                      src={product.image_url || FALLBACK_IMAGES.product1} 
                       alt={product.title} 
                       className="h-full w-full object-cover"
                       loading="lazy"
                     />
                     <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                      <div className="bg-white/90 rounded-full p-3 shadow-lg">
-                        <Play className="w-6 h-6 text-slate-900 fill-slate-900" />
+                      <div className="bg-white/90 rounded-full p-2 shadow-lg">
+                        <Play className="w-5 h-5 text-slate-900 fill-slate-900" />
                       </div>
                     </div>
                     <div className="absolute top-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-full">
