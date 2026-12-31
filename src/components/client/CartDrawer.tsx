@@ -41,11 +41,12 @@ export function CartDrawer({
             {entries.map(({ product, quantity }) => (
               <div key={product.id} className="flex items-center gap-3 rounded-xl border border-slate-800 p-2">
                 <img 
-                  src={product.image_url ?? undefined} 
+                  src={product.image_url || FALLBACK_IMAGES.product1} 
                   alt={product.title} 
                   className="h-14 w-14 rounded-lg object-cover" 
                   loading="lazy"
                   onError={(e) => {
+                    e.currentTarget.onerror = null;
                     e.currentTarget.src = FALLBACK_IMAGES.product1;
                   }}
                 />
