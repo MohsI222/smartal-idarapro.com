@@ -11,6 +11,7 @@ import {
   ShoppingCart,
   Search,
   PlayCircle,
+  Play,
   Facebook,
   Instagram,
   Youtube,
@@ -263,14 +264,19 @@ export function StoreFront() {
                   </a>
                 </div>
               ) : isVideoSrc(store.promo_video_url) ? (
-                <video
-                  src={store.promo_video_url}
-                  controls
-                  preload="none"
-                  className="h-full w-full"
-                  playsInline
-                  onError={() => setVideoError(true)}
-                />
+                <>
+                  <video
+                    src={store.promo_video_url}
+                    poster={store.banner_url}
+                    preload="none"
+                    className="h-full w-full"
+                    playsInline
+                    onError={() => setVideoError(true)}
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <Play className="w-12 h-12 text-white fill-white drop-shadow-lg" />
+                  </div>
+                </>
               ) : (
                 <iframe
                   src={toEmbedVideoUrl(store.promo_video_url)}
@@ -330,13 +336,18 @@ export function StoreFront() {
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       />
                     ) : (
-                      <video
-                        src={product.video_url}
-                        controls
-                        preload="none"
-                        className="h-full w-full object-cover"
-                        playsInline
-                      />
+                      <>
+                        <video
+                          src={product.video_url}
+                          poster={product.image_url}
+                          preload="none"
+                          className="h-full w-full object-cover"
+                          playsInline
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <Play className="w-8 h-8 text-white fill-white drop-shadow-lg" />
+                        </div>
+                      </>
                     )}
                   </div>
                 ) : (

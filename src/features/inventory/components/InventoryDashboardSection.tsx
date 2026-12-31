@@ -1,6 +1,6 @@
 import type { ChangeEvent, RefObject } from "react";
 import { useState } from "react";
-import { Download, FileSpreadsheet, FileText, Plus, Upload, Edit, Trash2, Save, X } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, Plus, Upload, Edit, Trash2, Save, X, Play } from "lucide-react";
 import { InventoryAiDocScannerButton } from "@/components/InventoryAiDocScannerButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -439,7 +439,7 @@ export function InventoryDashboardSection({
                 />
               </div>
               {newProduct.video_url && (
-                <div className="mt-2 rounded-lg overflow-hidden border border-slate-700 bg-[#0c1222]">
+                <div className="mt-2 rounded-lg overflow-hidden border border-slate-700 bg-[#0c1222] relative">
                   {newProduct.video_url.includes('youtube.com') || newProduct.video_url.includes('youtu.be') ? (
                     <iframe
                       src={getYouTubeEmbedUrl(newProduct.video_url)}
@@ -448,12 +448,17 @@ export function InventoryDashboardSection({
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     />
                   ) : (
-                    <video
-                      src={newProduct.video_url}
-                      controls
-                      preload="none"
-                      className="w-full aspect-video"
-                    />
+                    <>
+                      <video
+                        src={newProduct.video_url}
+                        poster={newProduct.image_url}
+                        preload="none"
+                        className="w-full aspect-video"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <Play className="w-8 h-8 text-white fill-white drop-shadow-lg" />
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -718,7 +723,7 @@ export function InventoryDashboardSection({
                     </td>
                     <td className="py-2">
                       {product.video_url ? (
-                        <div className="w-32 h-20 rounded overflow-hidden border border-slate-700 bg-[#0c1222]">
+                        <div className="w-32 h-20 rounded overflow-hidden border border-slate-700 bg-[#0c1222] relative">
                           {product.video_url.includes('youtube.com') || product.video_url.includes('youtu.be') ? (
                             <iframe
                               src={getYouTubeEmbedUrl(product.video_url)}
@@ -727,12 +732,17 @@ export function InventoryDashboardSection({
                               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                             />
                           ) : (
-                            <video
-                              src={product.video_url}
-                              controls
-                              preload="none"
-                              className="w-full h-full"
-                            />
+                            <>
+                              <video
+                                src={product.video_url}
+                                poster={product.image_url}
+                                preload="none"
+                                className="w-full h-full"
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <Play className="w-6 h-6 text-white fill-white drop-shadow-lg" />
+                              </div>
+                            </>
                           )}
                         </div>
                       ) : (

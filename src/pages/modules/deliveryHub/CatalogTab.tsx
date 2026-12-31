@@ -12,9 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Plus, Trash2, Pencil, Eye, Loader2, Monitor, Smartphone, Download, Upload, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, Pencil, Eye, Loader2, Monitor, Smartphone, Download, Upload, AlertTriangle, Play } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
-import { deleteProduct, updateStore, upsertProduct, exportProductsToExcel, exportProductsToPDF } from "@/lib/deliveryHub/api";
+import { deleteProduct, updateStore, upsertProduct, exportProductsToExcel, exportProductsToPDF, FALLBACK_IMAGES } from "@/lib/deliveryHub/api";
 import { STORE_THEMES, type Product, type Store, type StoreTheme } from "@/lib/deliveryHub/types";
 import { ProductFormModal } from "./ProductFormModal";
 import { MediaUploadField } from "./MediaUploadField";
@@ -406,7 +406,7 @@ export function CatalogTab({
               {products.map((product) => (
                 <div key={product.id} className="rounded-xl border border-slate-800 bg-slate-950/40 overflow-hidden">
                   {product.video_url ? (
-                    <div className="h-32 w-full bg-black">
+                    <div className="h-32 w-full bg-black relative group">
                       {product.video_url.includes('youtube.com') || product.video_url.includes('youtu.be') ? (
                         <iframe
                           src={toEmbedVideoUrl(product.video_url)}
@@ -415,12 +415,17 @@ export function CatalogTab({
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         />
                       ) : (
-                        <video
-                          src={product.video_url}
-                          controls
-                          preload="none"
-                          className="h-full w-full object-cover"
-                        />
+                        <>
+                          <video
+                            src={product.video_url}
+                            poster={product.image_url || FALLBACK_IMAGES.product1}
+                            preload="none"
+                            className="h-full w-full object-cover"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none group-hover:opacity-100 opacity-60 transition-opacity">
+                            <Play className="w-8 h-8 text-white fill-white drop-shadow-lg" />
+                          </div>
+                        </>
                       )}
                     </div>
                   ) : (

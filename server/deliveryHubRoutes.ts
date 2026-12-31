@@ -869,8 +869,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
       return;
     }
 
-    // Check video limit per store (max 5 videos by default, configurable via ENV)
-    const maxVideosPerStore = parseInt(process.env.MAX_VIDEOS_PER_STORE || '5', 10);
+    // Check video limit per store (max 3 videos by default for 5 users, configurable via ENV)
+    const maxVideosPerStore = parseInt(process.env.MAX_VIDEOS_PER_STORE || '3', 10);
     if (b.video_url && b.video_url.trim()) {
       const videoCount = await db
         .prepare(`SELECT COUNT(*) as count FROM delivery_hub_products WHERE store_id = ? AND video_url IS NOT NULL AND video_url != ''`)
@@ -937,8 +937,8 @@ export function registerDeliveryHubRoutes(app: express.Application, authMiddlewa
     const sets: string[] = [];
     const values: unknown[] = [];
 
-    // Check video limit per store when adding a new video
-    const maxVideosPerStore = parseInt(process.env.MAX_VIDEOS_PER_STORE || '5', 10);
+    // Check video limit per store when adding a new video (max 3 videos by default for 5 users)
+    const maxVideosPerStore = parseInt(process.env.MAX_VIDEOS_PER_STORE || '3', 10);
     if ('video_url' in b && b.video_url && typeof b.video_url === 'string' && b.video_url.trim()) {
       // Get the store_id of the product
       const product = await db
