@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { AlertTriangle, Package } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/i18n/I18nProvider";
-import { useServerEvents } from "@/hooks/useServerEvents";
 
 type ProductRow = {
   id: string;
@@ -34,16 +33,6 @@ export function StockRadarTicker() {
 
   const requestIdRef = useRef(0);
   const lastFetchRef = useRef(0);
-
-  // Simple debounce helper
-  function debounce<T extends (...args: any[]) => any>(func: T, wait: number): (...args: Parameters<T>) => void {
-    let timeout: number | undefined;
-    return function(this: any, ...args: Parameters<T>) {
-      const context = this;
-      clearTimeout(timeout);
-      timeout = window.setTimeout(() => func.apply(context, args), wait);
-    };
-  }
 
   const canInv =
     isAdmin ||
@@ -140,36 +129,25 @@ export function StockRadarTicker() {
 
     void load();
 
-    // Use SSE for realtime stock alerts instead of polling
-    useServerEvents({
-      table: 'inventory_products',
-      enabled: !!token && canInv,
-      skipWhenHidden: true, // Don't reload when tab is hidden
-      onUpdate: debounce(() => {
-        const now = Date.now();
-        const lastFetch = lastFetchRef.current;
-        // Throttle to minimum 30 seconds between reloads
-        if (now - lastFetch < 30000) {
-          return;
-        }
-        lastFetchRef.current = now;
-        void load();
-      }, 5000),
-      onInsert: debounce(() => {
-        const now = Date.now();
-        const lastFetch = lastFetchRef.current;
-        if (now - lastFetch < 30000) {
-          return;
-        }
-        lastFetchRef.current = now;
-        void load();
-      }, 5000),
-    });
+    // Use longer polling interval with throttling to reduce egress
+    const id = window.setInterval(() => {
+      // Skip when tab is hidden to reduce egress
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      // Throttle to minimum 30 seconds between reloads
+      const now = Date.now();
+      if (now - lastFetchRef.current < 30000) {
+        return;
+      }
+      lastFetchRef.current = now;
+      void load();
+    }, 180_000); // 3 minutes instead of 90 seconds
 
     return () => {
-      // Cleanup handled by useServerEvents
+      window.clearInterval(id);
     };
-  }, [load, isInInventory, token, canInv]);
+  }, [load, isInInventory]);
 
   const text = useMemo(() => {
     if (!canInv) {
