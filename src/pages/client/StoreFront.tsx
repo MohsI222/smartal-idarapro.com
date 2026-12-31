@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   Loader2,
   Phone,
@@ -60,6 +61,8 @@ export function StoreFront() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [currentVideoUrl, setCurrentVideoUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!storeSlug) return;
@@ -327,28 +330,27 @@ export function StoreFront() {
             <div key={product.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden flex flex-col">
               <div className="relative">
                 {product.video_url ? (
-                  <div className="h-32 w-full sm:h-36 bg-black">
-                    {product.video_url.includes('youtube.com') || product.video_url.includes('youtu.be') ? (
-                      <iframe
-                        src={toEmbedVideoUrl(product.video_url)}
-                        className="h-full w-full"
-                        allowFullScreen
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      />
-                    ) : (
-                      <>
-                        <video
-                          src={product.video_url}
-                          poster={product.image_url}
-                          preload="none"
-                          className="h-full w-full object-cover"
-                          playsInline
-                        />
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <Play className="w-8 h-8 text-white fill-white drop-shadow-lg" />
-                        </div>
-                      </>
-                    )}
+                  <div 
+                    className="h-32 w-full sm:h-36 cursor-pointer"
+                    onClick={() => {
+                      setCurrentVideoUrl(product.video_url);
+                      setVideoModalOpen(true);
+                    }}
+                  >
+                    <img 
+                      src={product.image_url || "https://via.placeholder.com/400x300?text=No+Image"} 
+                      alt={product.title} 
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                      <div className="bg-white/90 rounded-full p-3 shadow-lg">
+                        <Play className="w-6 h-6 text-slate-900 fill-slate-900" />
+                      </div>
+                    </div>
+                    <div className="absolute top-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-full">
+                      فيديو
+                    </div>
                   </div>
                 ) : (
                   <img src={product.image_url ?? undefined} alt={product.title} className="h-32 w-full object-cover sm:h-36" loading="lazy" />
@@ -538,6 +540,31 @@ export function StoreFront() {
           © {new Date().getFullYear()} {store.name} — {t("store.footer.rights")}
         </p>
       </footer>
+
+      {/* Video Modal */}
+      <Dialog open={videoModalOpen} onOpenChange={setVideoModalOpen}>
+        <DialogContent className="max-w-3xl bg-slate-950 border-slate-800">
+          {currentVideoUrl && (
+            <div className="aspect-video bg-black">
+              {currentVideoUrl.includes('youtube.com') || currentVideoUrl.includes('youtu.be') ? (
+                <iframe
+                  src={toEmbedVideoUrl(currentVideoUrl)}
+                  className="w-full h-full"
+                  allowFullScreen
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                />
+              ) : (
+                <video
+                  src={currentVideoUrl}
+                  controls
+                  autoPlay
+                  className="w-full h-full"
+                />
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

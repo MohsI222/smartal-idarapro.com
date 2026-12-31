@@ -82,6 +82,8 @@ export function CatalogTab({
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [currentVideoUrl, setCurrentVideoUrl] = useState<string | null>(null);
 
   async function handleSaveLanding() {
     if (!token) return;
@@ -406,27 +408,27 @@ export function CatalogTab({
               {products.map((product) => (
                 <div key={product.id} className="rounded-xl border border-slate-800 bg-slate-950/40 overflow-hidden">
                   {product.video_url ? (
-                    <div className="h-32 w-full bg-black relative group">
-                      {product.video_url.includes('youtube.com') || product.video_url.includes('youtu.be') ? (
-                        <iframe
-                          src={toEmbedVideoUrl(product.video_url)}
-                          className="h-full w-full"
-                          allowFullScreen
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        />
-                      ) : (
-                        <>
-                          <video
-                            src={product.video_url}
-                            poster={product.image_url || FALLBACK_IMAGES.product1}
-                            preload="none"
-                            className="h-full w-full object-cover"
-                          />
-                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none group-hover:opacity-100 opacity-60 transition-opacity">
-                            <Play className="w-8 h-8 text-white fill-white drop-shadow-lg" />
-                          </div>
-                        </>
-                      )}
+                    <div 
+                      className="h-32 w-full bg-black relative group cursor-pointer"
+                      onClick={() => {
+                        setCurrentVideoUrl(product.video_url);
+                        setVideoModalOpen(true);
+                      }}
+                    >
+                      <img
+                        src={product.image_url || FALLBACK_IMAGES.product1}
+                        alt={product.title}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                        <div className="bg-white/90 rounded-full p-2 shadow-lg">
+                          <Play className="w-5 h-5 text-slate-900 fill-slate-900" />
+                        </div>
+                      </div>
+                      <div className="absolute top-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-full">
+                        فيديو
+                      </div>
                     </div>
                   ) : (
                     <img
@@ -558,6 +560,31 @@ export function CatalogTab({
               }`}
             />
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Video Modal */}
+      <Dialog open={videoModalOpen} onOpenChange={setVideoModalOpen}>
+        <DialogContent className="max-w-3xl bg-slate-950 border-slate-800">
+          {currentVideoUrl && (
+            <div className="aspect-video bg-black">
+              {currentVideoUrl.includes('youtube.com') || currentVideoUrl.includes('youtu.be') ? (
+                <iframe
+                  src={toEmbedVideoUrl(currentVideoUrl)}
+                  className="w-full h-full"
+                  allowFullScreen
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                />
+              ) : (
+                <video
+                  src={currentVideoUrl}
+                  controls
+                  autoPlay
+                  className="w-full h-full"
+                />
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
