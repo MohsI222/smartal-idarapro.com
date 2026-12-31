@@ -540,6 +540,7 @@ const arMA: Dict = {
   "store.stock": "المخزون",
   "store.searchPlaceholder": "ابحث عن منتج...",
   "store.noProducts": "لا توجد منتجات مطابقة",
+  "store.video": "فيديو",
   "store.videoError": "فشل تحميل الفيديو",
   "store.watchVideo": "مشاهدة الفيديو مباشرة",
 
@@ -567,6 +568,7 @@ const arMA: Dict = {
   "catalog.preview": "معاينة",
   "catalog.banner": "صورة البانر (اختياري)",
   "catalog.video": "فيديو ترويجي (رابط YouTube/MP4 أو رفع ملف) (اختياري)",
+  "catalog.videoBadge": "فيديو",
   "catalog.phone": "رقم الهاتف",
   "catalog.whatsapp": "رقم الواتساب",
   "catalog.facebook": "رابط فيسبوك",
@@ -3036,6 +3038,7 @@ const en: Dict = {
   "store.stock": "Stock",
   "store.searchPlaceholder": "Search for products...",
   "store.noProducts": "No matching products",
+  "store.video": "Video",
   "store.videoError": "Failed to load video",
   "store.watchVideo": "Watch video directly",
 
@@ -3063,6 +3066,7 @@ const en: Dict = {
   "catalog.preview": "Preview",
   "catalog.banner": "Banner image (optional)",
   "catalog.video": "Promotional video (YouTube/MP4 link or upload) (optional)",
+  "catalog.videoBadge": "Video",
   "catalog.phone": "Phone number",
   "catalog.whatsapp": "WhatsApp number",
   "catalog.facebook": "Facebook link",
@@ -4923,6 +4927,7 @@ const fr: Dict = {
   "store.stock": "Stock",
   "store.searchPlaceholder": "Rechercher des produits...",
   "store.noProducts": "Aucun produit correspondant",
+  "store.video": "Vidéo",
   "store.videoError": "Échec du chargement de la vidéo",
   "store.watchVideo": "Regarder la vidéo directement",
 
@@ -4950,6 +4955,7 @@ const fr: Dict = {
   "catalog.preview": "Aperçu",
   "catalog.banner": "Image de bannière (optionnel)",
   "catalog.video": "Vidéo promotionnelle (lien YouTube/MP4 ou téléchargement) (optionnel)",
+  "catalog.videoBadge": "Vidéo",
   "catalog.phone": "Numéro de téléphone",
   "catalog.whatsapp": "Numéro WhatsApp",
   "catalog.facebook": "Lien Facebook",

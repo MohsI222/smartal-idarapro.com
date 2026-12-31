@@ -5,6 +5,7 @@ import { Printer, Download, X, FileText } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { CartEntry } from "./CartDrawer";
 import type { Store } from "@/lib/deliveryHub/types";
+import { FALLBACK_IMAGES } from "@/lib/deliveryHub/api";
 
 // Add thermal print styles
 const thermalPrintStyles = `
@@ -151,6 +152,9 @@ export function InvoiceModal({
                   src={store.logo_url}
                   alt={store.name}
                   className="w-20 h-20 object-contain rounded-lg"
+                  onError={(e) => {
+                    e.currentTarget.src = FALLBACK_IMAGES.logo;
+                  }}
                 />
               )}
               <div>
