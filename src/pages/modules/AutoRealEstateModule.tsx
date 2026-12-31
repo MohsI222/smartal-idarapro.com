@@ -21,6 +21,9 @@ type ItemStatus = "Available" | "Rented" | "Sold" | "Maintenance";
 type PropType = "Residential" | "Commercial";
 type CommercialType = "Cafe" | "Shop" | "Office";
 
+// Local limit for images/videos per user/ad to protect Cloudinary quota
+const MAX_IMAGES_PER_ITEM = 5;
+
 interface InventoryItem {
   id: string;
   type: ItemType;
@@ -394,6 +397,12 @@ export default function AutoRealEstateModule() {
     const file = e.target.files?.[0];
     if (file) {
       try {
+        // Check image limit for non-logo uploads
+        if (!isLogo && newItem.image) {
+          toast.error(`Maximum ${MAX_IMAGES_PER_ITEM} images per item allowed`);
+          return;
+        }
+
         // Compress image to under 100KB
         const compressedBlob = await compressImageUnder100KB(file);
         const compressedFile = new File([compressedBlob], file.name, { type: 'image/jpeg' });
