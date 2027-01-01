@@ -8093,7 +8093,7 @@ app.get("/api/events", async (req, res) => {
   }, 30000);
 
   // Listen for database changes
-  const onChange = (data: any) => {
+  const onChange = async (data: any) => {
     // Only send if the change is for this user's tenant or for a store they own
     if (DEBUG_LOGS) {
       console.log(`[SSE] onChange called for user ${userId}, data:`, data);
