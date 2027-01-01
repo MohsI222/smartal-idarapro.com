@@ -116,6 +116,7 @@ const TRANSLATIONS = {
     expiresToday: "ينتهي اليوم!",
     expiresIn: "ينتهي بعد",
     days: "أيام",
+    maxImagesError: "الحد الأقصى {max} صور لكل إعلان",
   },
   fr: {
     dashboard: "Tableau", inventory: "Inventaire", contracts: "Contrats", accounting: "Comptabilité",
@@ -143,6 +144,7 @@ const TRANSLATIONS = {
     expiresToday: "Expire aujourd'hui!",
     expiresIn: "Expire dans",
     days: "jours",
+    maxImagesError: "Maximum {max} images par annonce",
   },
   en: {
     dashboard: "Dashboard", inventory: "Inventory", contracts: "Smart Contracts", accounting: "Accounting",
@@ -170,6 +172,7 @@ const TRANSLATIONS = {
     expiresToday: "Expires today!",
     expiresIn: "Expires in",
     days: "days",
+    maxImagesError: "Maximum {max} images per item",
   },
   es: {
     dashboard: "Tablero", inventory: "Inventario", contracts: "Contratos", accounting: "Contabilidad",
@@ -197,6 +200,7 @@ const TRANSLATIONS = {
     expiresToday: "¡Expira hoy!",
     expiresIn: "Expira en",
     days: "días",
+    maxImagesError: "Máximo {max} imágenes por artículo",
   }
 };
 
@@ -399,7 +403,7 @@ export default function AutoRealEstateModule() {
       try {
         // Check image limit for non-logo uploads
         if (!isLogo && newItem.image) {
-          toast.error(`Maximum ${MAX_IMAGES_PER_ITEM} images per item allowed`);
+          toast.error(t.maxImagesError?.replace("{max}", String(MAX_IMAGES_PER_ITEM)) || `Maximum ${MAX_IMAGES_PER_ITEM} images per item allowed`);
           return;
         }
 

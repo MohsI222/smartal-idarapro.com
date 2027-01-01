@@ -149,10 +149,11 @@ export function InvoiceModal({
             <div className="flex items-center gap-4">
               {store.logo_url && (
                 <img
-                  src={store.logo_url}
+                  src={store.logo_url || FALLBACK_IMAGES.logo}
                   alt={store.name}
                   className="w-20 h-20 object-contain rounded-lg"
                   onError={(e) => {
+                    e.currentTarget.onerror = null;
                     e.currentTarget.src = FALLBACK_IMAGES.logo;
                   }}
                 />

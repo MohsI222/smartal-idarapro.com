@@ -240,14 +240,26 @@ export function StoreFront() {
         {/* Only show banner if no video is present */}
         {!store.promo_video_url && store.banner_url && (
           <img
-            src={store.banner_url}
+            src={store.banner_url || FALLBACK_IMAGES.banner}
             alt=""
             className="absolute inset-0 h-full w-full object-cover opacity-40"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = FALLBACK_IMAGES.banner;
+            }}
           />
         )}
         <div className="relative z-10 mx-auto max-w-2xl space-y-3">
           {store.logo_url && (
-            <img src={store.logo_url} alt={store.name} className="mx-auto h-20 w-20 rounded-full border-4 border-white/30 object-cover" />
+            <img 
+              src={store.logo_url || FALLBACK_IMAGES.logo} 
+              alt={store.name} 
+              className="mx-auto h-20 w-20 rounded-full border-4 border-white/30 object-cover"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = FALLBACK_IMAGES.logo;
+              }}
+            />
           )}
           <h1 className="text-3xl font-extrabold">{store.name}</h1>
           {store.tagline && <p className="text-white/90">{store.tagline}</p>}
@@ -342,6 +354,10 @@ export function StoreFront() {
                       alt={product.title} 
                       className="h-full w-full object-cover"
                       loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = FALLBACK_IMAGES.product1;
+                      }}
                     />
                     <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                       <div className="bg-white/90 rounded-full p-2 shadow-lg">
@@ -353,7 +369,16 @@ export function StoreFront() {
                     </div>
                   </div>
                 ) : (
-                  <img src={product.image_url ?? undefined} alt={product.title} className="h-32 w-full object-cover sm:h-36" loading="lazy" />
+                  <img 
+                    src={product.image_url || FALLBACK_IMAGES.product1} 
+                    alt={product.title} 
+                    className="h-32 w-full object-cover sm:h-36" 
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = FALLBACK_IMAGES.product1;
+                    }}
+                  />
                 )}
                 {product.original_price != null && product.original_price > product.price && (
                   <span className="absolute right-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold">

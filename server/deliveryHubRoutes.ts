@@ -247,8 +247,7 @@ async function ensureStoreForOwner(ownerId: string) {
         .prepare(`SELECT id, user_id, name, slug, tagline, theme, phone, whatsapp, address, city, country,
                   CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
                   CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
-                  delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, 
-                  youtube_url, twitter_url, custom_domain, created_at, updated_at
+                  delivery_fee, min_order_amount, is_active, created_at, updated_at
                   FROM delivery_hub_stores WHERE user_id = ? ORDER BY created_at ASC LIMIT 1`)
         .get(ownerId);
       if (existing) {
@@ -295,8 +294,7 @@ async function ensureStoreForOwner(ownerId: string) {
         `SELECT id, user_id, name, slug, tagline, theme, phone, whatsapp, address, city, country,
          CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
          CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
-         delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, 
-         youtube_url, twitter_url, custom_domain, created_at, updated_at
+         delivery_fee, min_order_amount, is_active, created_at, updated_at
          FROM delivery_hub_stores WHERE id = ?`
       ).get(storeId);
       if (newStore) {
@@ -315,8 +313,7 @@ async function ensureStoreForOwner(ownerId: string) {
         `SELECT id, user_id, name, slug, tagline, theme, phone, whatsapp, address, city, country,
          CASE WHEN banner_url LIKE 'data:%' THEN NULL ELSE banner_url END AS banner_url,
          CASE WHEN logo_url LIKE 'data:%' THEN NULL ELSE logo_url END AS logo_url,
-         delivery_fee, min_order_amount, is_active, facebook_url, instagram_url, tiktok_url, 
-         youtube_url, twitter_url, custom_domain, created_at, updated_at
+         delivery_fee, min_order_amount, is_active, created_at, updated_at
          FROM delivery_hub_stores WHERE slug = 'demo-store'`
       ).get();
     if (demoStore) {

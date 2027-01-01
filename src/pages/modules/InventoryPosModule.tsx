@@ -1522,13 +1522,13 @@ export function InventoryPosModule() {
       console.log("Loading shift report for:", { today, shiftGroup, userId: user.id });
 
       let report = null;
-      // All users (including Super Admin) should use /shift-reports to get only their own reports
-      const reports = await api<any[]>("/shift-reports", { token });
+      // Use server-side filtering for better performance
+      const queryParams = new URLSearchParams({
+        limit: '20',
+        ...(shiftGroup && { shift_group: shiftGroup }),
+      });
+      const reports = await api<any[]>(`/shift-reports?${queryParams}`, { token });
       console.log("Total reports fetched:", reports.length);
-      // Log dates of first few reports
-      if (reports.length > 0) {
-        console.log("First 3 report dates:", JSON.stringify(reports.slice(0, 3).map((r: any) => ({ id: r.id, date: r.shift_date, group: r.shift_group }))));
-      }
       // Try to find report for today first, then any report for this shift group
       report = reports.find((r: any) => {
         const reportDate = r.shift_date ? new Date(r.shift_date) : null;

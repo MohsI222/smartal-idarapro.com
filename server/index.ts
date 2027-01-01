@@ -2397,11 +2397,11 @@ app.post("/api/auth/logout", authMiddleware, async (req, res) => {
 app.get("/api/shift-reports", authMiddleware, async (req, res) => {
   try {
     const userId = (req as express.Request & { userId: string }).userId;
-    const { limit = 20, offset = 0 } = req.query;
-    console.log("[Server /api/shift-reports] Fetching reports for userId:", userId);
+    const { limit = 20, offset = 0, date, shift_group } = req.query;
+    console.log("[Server /api/shift-reports] Fetching reports for userId:", userId, "filters:", { date, shift_group });
     
-    // Check cache first
-    const cacheKey = `shift-reports:${userId}`;
+    // Check cache first (include filters in cache key for accuracy)
+    const cacheKey = `shift-reports:${userId}:${date || 'all'}:${shift_group || 'all'}`;
     const cached = cache.getWithETag(cacheKey);
     const clientETag = req.headers['if-none-match'];
     
@@ -2417,9 +2417,23 @@ app.get("/api/shift-reports", authMiddleware, async (req, res) => {
       return res.json(cached.data);
     }
     
+    // Build WHERE clause with optional filters
+    let whereClause = 'WHERE user_id = ?';
+    const params: any[] = [userId];
+    
+    if (date) {
+      whereClause += ' AND shift_date = ?';
+      params.push(date);
+    }
+    
+    if (shift_group) {
+      whereClause += ' AND shift_group = ?';
+      params.push(shift_group);
+    }
+    
     const reports = await db
-      .prepare(`SELECT id, user_id, shift_date, shift_group, start_time, customer_name, customer_number, week, operations_log, sales_count, stock_add_count, stock_edit_count, total_operations, created_at, updated_at FROM shift_reports WHERE user_id = ? ORDER BY shift_date DESC LIMIT ? OFFSET ?`)
-      .all(userId, Number(limit), Number(offset));
+      .prepare(`SELECT id, user_id, shift_date, shift_group, start_time, customer_name, customer_number, week, operations_log, sales_count, stock_add_count, stock_edit_count, total_operations, created_at, updated_at FROM shift_reports ${whereClause} ORDER BY shift_date DESC LIMIT ? OFFSET ?`)
+      .all(...params, Number(limit), Number(offset));
     console.log("[Server /api/shift-reports] Found reports:", reports.length);
     
     // Cache the result
@@ -8092,9 +8106,16 @@ app.get("/api/events", async (req, res) => {
     // Check if event is for a store owned by this user (for delivery hub)
     let isForStore = false;
     if (data.storeId && !isForUser) {
-      // For now, allow delivery hub events to go through for super admin
-      // In production, you would check if the user owns this store
-      isForStore = true;
+      // Check if user owns this store
+      try {
+        const store = await db.prepare(`SELECT user_id FROM delivery_hub_stores WHERE id = ?`).get(data.storeId);
+        if (store && store.user_id === userId) {
+          isForStore = true;
+        }
+      } catch (err) {
+        // On error, skip store events to be safe
+        console.error(`[SSE] Error checking store ownership for ${data.storeId}:`, err);
+      }
     }
 
     if (isForUser || isForStore) {
